@@ -1,13 +1,11 @@
 name: Android Play update
 
 on:
-  push:
-    branches: [admob-1.3.1]
   workflow_dispatch:
     inputs:
       highest_play_version_code:
-        description: Highest versionCode used in any Google Play track
-        required: true
+        description: Highest versionCode in Play, if already verified
+        required: false
         type: number
 
 permissions:
@@ -15,6 +13,7 @@ permissions:
 
 jobs:
   android:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: google-play
     timeout-minutes: 30

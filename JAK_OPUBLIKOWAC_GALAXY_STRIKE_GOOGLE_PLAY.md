@@ -12,7 +12,7 @@ Przygotowywane wydanie **1.3.1** ma kod **16** i aktualizuje istniejącą aplika
 bash tools/build_android_rc.sh play build/android/GalaxyStrike-1.3.1-Play.aab
 ```
 
-Workflow **Android Play update** uruchamia się po aktualizacji gałęzi `admob-1.3.1`. Przy uruchomieniu ręcznym workflow musi też być dostępny w domyślnej gałęzi GitHub. Podaj wtedy zweryfikowany najwyższy kod Play jako wejście lub ustaw zmienną `GALAXY_PLAY_HIGHEST_VERSION_CODE` przed wysłaniem gałęzi. Workflow przyjmuje 15 jako wartość domyślną na podstawie zgłoszonej wersji produkcyjnej. Do wgrania kandydata z kodem 16 potrzebne jest potwierdzenie dostępności tego kodu we wszystkich kanałach.
+Workflow **Android Play update** uruchamia się ręcznie z gałęzi `main` i czeka na zatwierdzenie środowiska `google-play`. Jeśli najwyższy kod we wszystkich kanałach jest już potwierdzony, podaj go jako wejście lub ustaw zmienną `GALAXY_PLAY_HIGHEST_VERSION_CODE`. Gdy go nie podano, workflow sprawdza pakiet względem znanego kodu produkcyjnego 15. Przed zatwierdzeniem środowiska porównaj odcisk certyfikatu z **App integrity** i sprawdź dostępność kodu 16 w **App Bundle Explorer**.
 
 | Zakres w chronionym środowisku `google-play` | Nazwy |
 | --- | --- |
