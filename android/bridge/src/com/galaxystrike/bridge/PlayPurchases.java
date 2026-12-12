@@ -37,6 +37,7 @@ final class PlayPurchases {
     private String activeRequest = "";
     private boolean connecting;
     private boolean queryingDetails;
+    private int inventoryQueries;
 
     PlayPurchases(Activity activity, GalaxyCommercePlugin bridge, String skuJson) {
         this.activity = activity;
@@ -156,17 +157,25 @@ final class PlayPurchases {
         }
     }
 
+    boolean busy() {
+        return !activeRequest.isEmpty() || connecting || queryingDetails || inventoryQueries > 0;
+    }
+
     void query(String id) {
         if (!client.isReady()) {
             connect();
             bridge.billingResult(id, "unavailable", "[]");
             return;
         }
+        inventoryQueries++;
         client.queryPurchasesAsync(QueryPurchasesParams.newBuilder()
             .setProductType(BillingClient.ProductType.INAPP).build(),
-            (result, purchases) -> ui.post(() -> bridge.billingResult(id,
-                result.getResponseCode() == BillingClient.BillingResponseCode.OK ? "restored" : state(result),
-                rows(purchases).toString())));
+            (result, purchases) -> ui.post(() -> {
+                inventoryQueries--;
+                bridge.billingResult(id,
+                    result.getResponseCode() == BillingClient.BillingResponseCode.OK ? "restored" : state(result),
+                    rows(purchases).toString());
+            }));
     }
 
     private void purchaseUpdated(BillingResult result, List<Purchase> items) {

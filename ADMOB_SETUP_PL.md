@@ -1,33 +1,25 @@
-# AdMob i UMP · Galaxy Strike 1.2.0
+# AdMob i UMP · Galaxy Strike 1.3.1
 
-## Co zawiera kandydat
+Wersja 1.3.1 (kod 16) aktualizuje istniejącą aplikację `com.galaxystrike.spacesurvivor`. APK debug, niesygnowany AAB do QA i podpisany wariant licencyjny używają oficjalnego przykładowego App ID Google oraz testowych jednostek Rewarded i Interstitial. Produkcyjny wariant `play` używa poniższych jednostek. Automatyczne testy korzystają z lokalnego symulatora. [Reklamy testowe Google](https://developers.google.com/admob/android/test-ads)
 
-Oba warianty testowe używają natywnego Google Mobile Ads 25.5.0 i UMP 4.0.0. APK z GitHub ma przykładowy identyfikator aplikacji `ca-app-pub-3940256099942544~3347511713`. Reklamę Rewarded pobiera z oficjalnej jednostki testowej `ca-app-pub-3940256099942544/5224354917`. Kandydat z własnym App ID wciąż używa tej jednostki. Ekran gry oznacza reklamę jako **Test AdMob**. [Reklamy testowe Google](https://developers.google.com/admob/android/test-ads)
+| Zmienna | Ustawienie produkcyjne | Miejsce lub nagroda |
+| --- | --- | --- |
+| `GALAXY_ADMOB_APP_ID` | `ca-app-pub-5988667220268461~9453276503` | Istniejąca aplikacja Android |
+| `GALAXY_ADMOB_REWARDED_BONUS` | `ca-app-pub-5988667220268461/9888390772` | 150 Credits raz dziennie |
+| `GALAXY_ADMOB_REWARDED_DOUBLE` | `ca-app-pub-5988667220268461/2584615828` | Jedno podwojenie wypłaty zapisanego zwycięstwa, z pominięciem osobno odebranej premii bossa |
+| `GALAXY_ADMOB_REWARDED_REVIVE` | `ca-app-pub-5988667220268461/9131656964` | Jedno ożywienie na lot, 50% HP i dotychczasowa krótka osłona |
+| `GALAXY_ADMOB_INTERSTITIAL` | `ca-app-pub-5988667220268461/9804951096` | Powrót z wyniku do hangaru |
+| `GALAXY_ADMOB_REWARDED_MATERIALS` | Domyślnie jednostka bonusu dziennego, można podać odrębną jednostkę | 45 materiałów dziennie, wspólny limit sklepu i hangaru |
+| `GALAXY_ADMOB_REWARDED_BOSS` | Domyślnie jednostka podwojenia, można podać odrębną jednostkę | 35 materiałów raz po wygranej z bossem |
 
-| Wybór gracza | Nagroda |
-| --- | --- |
-| Darmowe w sklepie | 150 Credits raz dziennie |
-| Odzysk materiałów w sklepie lub hangarze | 45 materiałów raz dziennie, ze wspólnym limitem |
-| Wygrany lot | Jedno podwojenie podstawowej wypłaty |
-| Wygrana z bossem | Jedna dodatkowa wypłata 35 materiałów |
-| Utrata kadłuba | Jedno ożywienie z 50% kadłuba podczas danego lotu |
+Kod gry ustala nagrodę dla każdego miejsca. Potwierdzeniem jest wyłącznie powiązany z danym żądaniem callback `onUserEarnedReward`. Rozliczenie następuje po zamknięciu reklamy i jest zapisywane z pokwitowaniem. Podczas ożywienia lot pozostaje wstrzymany. Anulowanie przed ukończeniem, brak reklamy i błąd nie zmieniają salda ani stanu lotu. [Rewarded dla Androida](https://developers.google.com/admob/android/rewarded)
 
-Reklama zaczyna się po dotknięciu przycisku. Nagrodę zatwierdza callback SDK `onUserEarnedReward`, a gra wypłaca ją po zamknięciu reklamy. Błąd, brak połączenia i anulowanie kończą żądanie bez wypłaty. Przejście do tła w trakcie ładowania anuluje żądanie, żeby gotowa reklama nie otworzyła się po powrocie. [Rewarded dla Androida](https://developers.google.com/admob/android/rewarded)
+Interstitial jest rozważany przy powrocie do hangaru po co trzecim zapisanym wyniku misji. Zwycięstwa i porażki są liczone raz, z pominięciem porzuconych lotów oraz misji oznaczonych jako samouczek. Licznik startuje od zera po przejściu z wcześniejszej wersji. Obowiązuje 180 sekund od ostatniego wyświetlenia Interstitial lub Rewarded, także po restarcie gry. Jeżeli reklama jest niedostępna, trwa zakup albo gracz wybrał inne przejście, okazja przepada. Kod rozgrywki i UI korzystają z jednego mostu oraz jednej blokady reklam pełnoekranowych. Częstotliwość i odstęp są w `commerce/ad_service.gd`. [Interstitial dla Androida](https://developers.google.com/admob/android/interstitial)
 
-## Konfiguracja formularzy właściciela
+## Konfiguracja właściciela
 
-1. Dodaj w AdMob aplikację Android z pakietem `com.galaxystrike.spacesurvivor`. Zachowaj **App ID** i wskaż publiczny adres HTTPS polityki prywatności.
-2. W **Privacy & messaging** wybierz aplikację i skonfiguruj komunikaty odpowiednie dla jej odbiorców, w tym wymagane w europejskich i amerykańskich regionach obsługiwanych przez UMP. Uzupełnij języki, link do polityki i dostępne wybory. Opublikuj testowaną konfigurację komunikatu dla tej aplikacji i poczekaj, aż AdMob ją udostępni.
-3. Przekaż `GALAXY_ADMOB_APP_ID` i `GALAXY_PRIVACY_POLICY_URL` jako zmienne lokalnej kompilacji. W **Settings → Test devices** dodaj telefon, jeśli potrzebujesz wymuszenia regionu. Dla prywatnej kompilacji debug można ustawić `GALAXY_UMP_DEBUG_DEVICE` na hash urządzenia i `GALAXY_UMP_DEBUG_GEOGRAPHY` na `eea`, `us` albo `other`. Testowy hash trzymaj poza repozytorium i dystrybucją publiczną. [Konfiguracja UMP](https://developers.google.com/admob/android/privacy)
-4. Zbuduj prywatny APK poleceniem `bash tools/build_android_rc.sh debug /tmp/GalaxyStrike-UMP-debug.apk`. Kod wznawia odczyt zgody po błędzie przejściowym. Żądanie reklamy wymaga wyniku UMP `canRequestAds()`. Przy statusie `REQUIRED` **Ustawienia → Dźwięk → Opcje prywatności reklam** udostępniają zmianę decyzji.
-5. Przed przekazaniem AAB testerom sprawdź w Play Console deklarację reklam, zawartość Karty bezpieczeństwa danych i adres polityki prywatności zgodnie z faktyczną konfiguracją. [Zasady przyznawania nagród w AdMob](https://support.google.com/admob/answer/7313578) · [Karta bezpieczeństwa danych](https://support.google.com/googleplay/android-developer/answer/10787469)
-
-## Jak odczytać próbę z telefonu
-
-W **Ustawienia → Diagnostyka** widać SDK, bieżący stan UMP i ostatni stan Rewarded. Decyzję o dopuszczeniu reklam pokazuje `consent_available` albo `consent_blocked`. Warunki dla emisji ograniczonej po wyborze ustala UMP.
-
-Po dotknięciu przycisku sprawdź kolejno `requested`, `loading`, `ready`, `showing`, `earned`, `closed` i `granted`. Na pierwszej próbie pojawia się też `sdk_ready`. `earned` pochodzi z SDK. `granted` oznacza zapis nagrody w grze. Warianty błędów obejmują `unavailable`, `network_error`, `cancelled`, `background` i `timeout`. Eksport w ustawieniach zapisuje raport JSON i otwiera systemowe udostępnianie po wyborze gracza.
-
-Kompilacja debug zapisuje do logcata wyłącznie skrócone kody oraz nazwy miejsc w ramach diagnostyki gry. Do raportu użyj przycisku eksportu lub wyfiltruj wpisy poleceniem `adb logcat | rg 'GalaxyStrikeQA'`. [Scenariusze telefonu](ANDROID_TEST_PLAN_1_2.md)
-
-**Status** · Natywny most jest w skompilowanym APK. Wyświetlanie reklam testowych i scenariusze UMP na rzeczywistym urządzeniu oczekują na wykonanie.
+1. W istniejącej aplikacji w AdMob sprawdź pakiet i powiązanie z kartą Google Play. Zweryfikuj typ każdej jednostki. Przy własnych jednostkach opcjonalnych ustaw odpowiednie zmienne w CI.
+2. W **Privacy & messaging** opublikuj komunikaty właściwe dla odbiorców, w tym europejski komunikat dotyczący EOG, Wielkiej Brytanii i Szwajcarii. Ustaw języki, faktyczną politykę prywatności oraz wybór i możliwość zmiany zgody. Gra odświeża status przez UMP po starcie, otwiera wymagany formularz i wysyła żądania reklamowe wyłącznie przy `canRequestAds()`. UMP może dopuścić emisję na podstawie poprzedniej decyzji po błędzie odczytu. Przy statusie `REQUIRED` gracz ma **Ustawienia → Dźwięk → Opcje prywatności reklam**. [Konfiguracja UMP](https://developers.google.com/admob/android/privacy)
+3. Ustaw `GALAXY_PRIVACY_POLICY_URL` na publiczny HTTPS polityki podanej w Play Console. Sprawdź dostęp bez logowania, dane operatora oraz kontakt. Gra używa tego adresu w ustawieniach, a produkcyjny eksport wymaga URL. Materiały PL i EN w repozytorium trzeba powiązać z faktycznym adresem właściciela. [Materiały prywatności](release/google-play/privacy)
+4. W informacjach kontaktowych istniejącej karty Play ustaw prawdziwą witrynę dewelopera. Skopiuj z AdMob dokładny rekord sprzedawcy, udostępnij go jako publiczny `/app-ads.txt` na tej domenie i uruchom w AdMob ponowne sprawdzenie. Potwierdź stan w panelu. [Szablon rekordu](release/google-play/app-ads.txt.template) · [Instrukcja Google](https://support.google.com/admob/answer/9363762)
+5. Przetestuj aplikację na urządzeniu z reklamami testowymi. W debug użyj `GALAXY_UMP_DEBUG_DEVICE` i `GALAXY_UMP_DEBUG_GEOGRAPHY` (`eea`, `us` lub `other`) do testów formularzy. Przed sprawdzeniem produkcyjnego App ID na urządzeniu dodaj je jako urządzenie testowe w AdMob i potwierdź tryb testowy. Panel diagnostyki gry jest dostępny w debug. [Scenariusze Androida](release/google-play/PLAY_TESTING.md)

@@ -8,7 +8,7 @@ const VALUES := ["coins", "crystals", "materials", "crates"]
 static func empty_state() -> Dictionary:
 	return {
 		"receipts": {}, "entitlements": [], "skins": [], "equipped_skins": {}, "season": [],
-		"bonus_day": "", "materials_day": "", "flight": {}, "effect": "",
+		"bonus_day": "", "materials_day": "", "flight": {}, "effect": "", "ad_missions": 0,
 	}
 
 

@@ -1,6 +1,6 @@
 # Ekonomia Galaxy Strike 0.5
 
-Poniższy przewodnik opisuje symulację na komputerze oraz zawartość ofert. Android od wersji 0.6 używa SDK Google i własnego weryfikatora zakupów. [Integracja Android i konfiguracja właściciela](ANDROID_INTEGRATION.md)
+Poniższy przewodnik opisuje historyczną symulację i zawartość ofert. Produkcyjne reklamy w 1.3.1 opisuje [konfiguracja AdMob](ADMOB_SETUP_PL.md). Android od wersji 0.6 używa SDK Google i własnego weryfikatora zakupów. [Integracja Android i konfiguracja właściciela](ANDROID_INTEGRATION.md)
 
 Sklep jest dostępny z menu głównego i hangaru. Zakupy oznaczone **Symuluj zakup** oraz przyciski **Reklama testowa** korzystają z lokalnych adapterów. Kompilacja testowa nie pobiera pieniędzy, nie wyświetla reklam i nie łączy się z Google. Własny portfel umożliwia zakup części przedmiotów, a skórki można założyć z karty posiadanego produktu. Zmiana poszycia jest widoczna w hangarze i w walce.
 

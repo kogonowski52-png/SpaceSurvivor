@@ -10,6 +10,8 @@ import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 import com.google.android.ump.ConsentDebugSettings;
@@ -17,8 +19,14 @@ import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
 
-final class RewardedAds {
+final class FullscreenAds {
     private static final String SAMPLE_REWARDED = "ca-app-pub-3940256099942544/5224354917";
+    private static final String SAMPLE_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712";
+    private static final long CACHE_LIFETIME_MS = 50 * 60_000;
+    private static final long LOAD_TIMEOUT_MS = 15_000;
+    private static final long RETRY_START_MS = 60_000;
+    private static final long RETRY_MAX_MS = 5 * 60_000;
+
     private final Activity activity;
     private final GalaxyCommercePlugin bridge;
     private final ConsentInformation consent;
@@ -34,29 +42,39 @@ final class RewardedAds {
     private boolean initialized;
     private boolean initializing;
     private boolean presenting;
+    private boolean consentFormPending;
+    private InterstitialAd interstitial;
+    private boolean loadingInterstitial;
+    private int loadGeneration;
+    private long loadedAt;
+    private long retryAt;
+    private long retryDelay = RETRY_START_MS;
+    private final Runnable preload = this::preloadInterstitial;
 
-    RewardedAds(Activity activity, GalaxyCommercePlugin bridge) {
+    FullscreenAds(Activity activity, GalaxyCommercePlugin bridge) {
         this.activity = activity;
         this.bridge = bridge;
         this.consent = UserMessagingPlatform.getConsentInformation(activity);
     }
 
     void updateConsent() {
-        if (destroyed || !foreground || updatingConsent || (consentChecked && !retryConsent)
+        if (destroyed || !foreground || busy() || (consentChecked && !retryConsent)
                 || SystemClock.elapsedRealtime() < nextConsentRetry) return;
         updatingConsent = true;
+        invalidateInterstitial();
         bridge.adDiagnostic("", "consent_check");
-        consent.requestConsentInfoUpdate(activity, consentParameters(),
-            () -> {
-                if (destroyed) return;
-                if (!foreground) {
-                    consentComplete("consent_error");
-                    return;
-                }
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity,
-                    error -> consentComplete(error == null ? "" : "consent_error"));
-            },
-            error -> consentComplete("consent_error"));
+        consent.requestConsentInfoUpdate(activity, consentParameters(), () -> {
+            if (destroyed) return;
+            consentFormPending = true;
+            showConsentForm();
+        }, error -> consentComplete("consent_error"));
+    }
+
+    private void showConsentForm() {
+        if (!foreground || destroyed || !consentFormPending) return;
+        consentFormPending = false;
+        UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity,
+            error -> consentComplete(error == null ? "" : "consent_error"));
     }
 
     private ConsentRequestParameters consentParameters() {
@@ -85,12 +103,14 @@ final class RewardedAds {
         nextConsentRetry = retryConsent ? SystemClock.elapsedRealtime() + 3000 : 0;
         publishPrivacy(status);
         if (!status.isEmpty()) bridge.adDiagnostic("", status);
-        bridge.adDiagnostic("", consent.canRequestAds() ? "consent_available" : "consent_blocked");
+        bridge.adDiagnostic("", canRequestAds() ? "consent_available" : "consent_blocked");
+        if (canRequestAds()) initializeAds();
     }
 
     void showPrivacy() {
-        if (destroyed || !foreground || updatingConsent || !activeRequest.isEmpty() || !privacyRequired()) return;
+        if (destroyed || !foreground || busy() || !privacyRequired() || bridge.billingBusy()) return;
         updatingConsent = true;
+        invalidateInterstitial();
         bridge.adDiagnostic("", "privacy_open");
         UserMessagingPlatform.showPrivacyOptionsForm(activity,
             error -> consentComplete(error == null ? "privacy_saved" : "privacy_error"));
@@ -99,6 +119,7 @@ final class RewardedAds {
     void onPause() {
         activity.runOnUiThread(() -> {
             foreground = false;
+            ui.removeCallbacks(preload);
             if (!activeRequest.isEmpty() && !presenting) finish(activeRequest, "background");
         });
     }
@@ -108,11 +129,15 @@ final class RewardedAds {
             foreground = true;
             if (destroyed) return;
             publishPrivacy("");
-            if (retryConsent) {
+            if (consentFormPending) {
+                showConsentForm();
+            } else if (retryConsent) {
                 long wait = Math.max(0, nextConsentRetry - SystemClock.elapsedRealtime());
                 ui.postDelayed(this::updateConsent, wait);
             } else if (!consentChecked) {
                 updateConsent();
+            } else {
+                preloadInterstitial();
             }
         });
     }
@@ -122,6 +147,7 @@ final class RewardedAds {
             destroyed = true;
             activeRequest = "";
             activeUnit = "";
+            invalidateInterstitial();
             ui.removeCallbacksAndMessages(null);
         });
     }
@@ -135,7 +161,20 @@ final class RewardedAds {
         bridge.privacyChanged(privacyRequired(), state);
     }
 
-    void show(String requestId, String placement) {
+    boolean busy() {
+        return updatingConsent || !activeRequest.isEmpty();
+    }
+
+    private boolean canRequestAds() {
+        return !destroyed && !updatingConsent && consentChecked && consent.canRequestAds();
+    }
+
+    private boolean canPresent() {
+        return foreground && canRequestAds() && !activity.isFinishing() && !activity.isDestroyed()
+            && !bridge.billingBusy();
+    }
+
+    void showRewarded(String requestId, String placement) {
         switch (placement) {
             case "double", "revive", "bonus", "boss", "materials" -> {}
             default -> {
@@ -143,7 +182,7 @@ final class RewardedAds {
                 return;
             }
         }
-        if (!activeRequest.isEmpty()) {
+        if (!activeRequest.isEmpty() || bridge.billingBusy()) {
             bridge.adResult(requestId, "busy");
             return;
         }
@@ -151,7 +190,7 @@ final class RewardedAds {
             bridge.adResult(requestId, "background");
             return;
         }
-        if (updatingConsent || !consentChecked || !consent.canRequestAds()) {
+        if (!canRequestAds()) {
             if (!consentChecked || retryConsent) updateConsent();
             bridge.adResult(requestId, "consent");
             return;
@@ -166,12 +205,14 @@ final class RewardedAds {
         activeUnit = unit;
         ui.postDelayed(() -> {
             if (requestId.equals(activeRequest) && !presenting) finish(requestId, "timeout");
-        }, 15000);
-        ui.postDelayed(() -> {
-            if (requestId.equals(activeRequest)) finish(requestId, "timeout");
-        }, 175000);
+        }, LOAD_TIMEOUT_MS);
+        if (initialized) load(requestId, unit);
+        else initializeAds();
+    }
+
+    private void initializeAds() {
         if (initialized) {
-            load(requestId, unit);
+            preloadInterstitial();
         } else if (!initializing) {
             initializing = true;
             bridge.adDiagnostic("", "sdk_initializing");
@@ -181,14 +222,15 @@ final class RewardedAds {
                 initialized = true;
                 bridge.adDiagnostic("", "sdk_ready");
                 if (!activeRequest.isEmpty()) load(activeRequest, activeUnit);
+                else preloadInterstitial();
             })), "galaxy-ad-init").start();
         }
     }
 
     private void load(String id, String unit) {
         if (!id.equals(activeRequest)) return;
-        if (!foreground || updatingConsent || !consent.canRequestAds()) {
-            finish(id, !foreground ? "background" : "consent");
+        if (!canPresent()) {
+            finish(id, !foreground ? "background" : "unavailable");
             return;
         }
         bridge.adDiagnostic(id, "loading");
@@ -201,7 +243,7 @@ final class RewardedAds {
             @Override
             public void onAdLoaded(RewardedAd ad) {
                 if (!id.equals(activeRequest)) return;
-                if (!foreground || activity.isFinishing() || activity.isDestroyed() || updatingConsent || !consent.canRequestAds()) {
+                if (!canPresent()) {
                     finish(id, !foreground ? "background" : "unavailable");
                     return;
                 }
@@ -247,11 +289,104 @@ final class RewardedAds {
         });
     }
 
+    void showInterstitial(String id) {
+        if (busy() || !canPresent() || !hasFreshInterstitial()) {
+            bridge.adResult(id, "unavailable");
+            preloadInterstitial();
+            return;
+        }
+
+        InterstitialAd ad = interstitial;
+        interstitial = null;
+        activeRequest = id;
+        presenting = true;
+        ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override
+            public void onAdShowedFullScreenContent() {
+                if (id.equals(activeRequest)) bridge.adDiagnostic(id, "showing");
+            }
+
+            @Override
+            public void onAdDismissedFullScreenContent() {
+                finish(id, "dismissed");
+            }
+
+            @Override
+            public void onAdFailedToShowFullScreenContent(AdError error) {
+                if (!id.equals(activeRequest)) return;
+                scheduleRetry();
+                finish(id, "unavailable");
+            }
+        });
+        ad.show(activity);
+    }
+
+    private boolean hasFreshInterstitial() {
+        return interstitial != null && SystemClock.elapsedRealtime() - loadedAt < CACHE_LIFETIME_MS;
+    }
+
+    private void preloadInterstitial() {
+        if (!foreground || !canRequestAds() || !initialized || busy() || loadingInterstitial
+                || hasFreshInterstitial()) return;
+        long remaining = retryAt - SystemClock.elapsedRealtime();
+        if (remaining > 0) {
+            ui.removeCallbacks(preload);
+            ui.postDelayed(preload, remaining);
+            return;
+        }
+        String unit = bridge.testAds() ? SAMPLE_INTERSTITIAL
+            : GalaxyCommercePlugin.metadata(activity, "com.galaxystrike.interstitial");
+        if (unit.isEmpty()) return;
+        interstitial = null;
+        loadingInterstitial = true;
+        int generation = ++loadGeneration;
+        ui.postDelayed(() -> {
+            if (loadingInterstitial && generation == loadGeneration) {
+                invalidateInterstitial();
+                scheduleRetry();
+            }
+        }, LOAD_TIMEOUT_MS);
+        InterstitialAd.load(activity, unit, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
+            @Override
+            public void onAdLoaded(InterstitialAd ad) {
+                if (generation != loadGeneration) return;
+                loadingInterstitial = false;
+                if (!canRequestAds()) return;
+                interstitial = ad;
+                loadedAt = SystemClock.elapsedRealtime();
+                retryDelay = RETRY_START_MS;
+                retryAt = 0;
+            }
+
+            @Override
+            public void onAdFailedToLoad(LoadAdError error) {
+                if (generation != loadGeneration) return;
+                loadingInterstitial = false;
+                scheduleRetry();
+            }
+        });
+    }
+
+    private void invalidateInterstitial() {
+        ++loadGeneration;
+        loadingInterstitial = false;
+        interstitial = null;
+        ui.removeCallbacks(preload);
+    }
+
+    private void scheduleRetry() {
+        retryAt = SystemClock.elapsedRealtime() + retryDelay;
+        retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+        ui.removeCallbacks(preload);
+        if (foreground && canRequestAds()) ui.postDelayed(preload, retryAt - SystemClock.elapsedRealtime());
+    }
+
     private void finish(String id, String state) {
         if (!id.equals(activeRequest)) return;
         activeRequest = "";
         activeUnit = "";
         presenting = false;
         bridge.adResult(id, state);
+        preloadInterstitial();
     }
 }

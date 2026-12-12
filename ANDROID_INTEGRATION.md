@@ -1,6 +1,6 @@
-# Galaxy Strike · Android 1.1.0
+# Galaxy Strike · Android 1.3.1
 
-Pakiet to **`com.galaxystrike.spacesurvivor`**, zgodny z dotychczasowym APK. Wersja aplikacji to **1.1.0**, kod wersji to **13**, a oba presety Androida ustawiają **target SDK 36** i **min SDK 24**. ABI obejmują arm64-v8a oraz x86_64. Zachowaj ten identyfikator w Google Play Console i AdMob. Publiczne płatności pozostają wyłączone.
+Pakiet to **`com.galaxystrike.spacesurvivor`**, zgodny z dotychczasowym APK. Aktualizacja ma wersję **1.3.1** i kod **16**. Wszystkie trzy presety Androida ustawiają **target SDK 36** i **min SDK 24**. ABI obejmują arm64-v8a oraz x86_64. Zachowaj ten identyfikator w Google Play Console i AdMob. Publiczne płatności pozostają wyłączone.
 
 ## Zweryfikowane wersje
 
@@ -13,9 +13,9 @@ Pakiet to **`com.galaxystrike.spacesurvivor`**, zgodny z dotychczasowym APK. Wer
 | User Messaging Platform | 4.0.0 |
 | Google Play Billing | 9.1.0 |
 
-Konfiguracja i wrapper pochodzą z taga Godot 4.7.2. Natywny most korzysta z pluginu v2 i adnotacji `@UsedByGodot`. Wersja 1.1.0 zachowuje wersje bibliotek z 1.0.0. Przykład Rewarded od Google opisuje użycie SDK, UMP i identyfikatory reklam testowych. [Godot 4.7.2 Android](https://github.com/godotengine/godot/tree/4.7.2-stable/platform/android/java) · [Godot v2](https://github.com/godotengine/godot-docs/blob/4.7/tutorials/platform/android/android_plugin.rst) · [Mobile Ads](https://dl.google.com/dl/android/maven2/com/google/android/gms/play-services-ads/maven-metadata.xml) · [UMP](https://dl.google.com/dl/android/maven2/com/google/android/ump/user-messaging-platform/maven-metadata.xml) · [Billing](https://dl.google.com/dl/android/maven2/com/android/billingclient/billing/maven-metadata.xml) · [Przykład Google Rewarded](https://github.com/googleads/googleads-mobile-android-examples/tree/eac5db1a64ff2858676c98889c275cef926e3ab6/java/admob/RewardedVideoExample)
+Konfiguracja i wrapper pochodzą z taga Godot 4.7.2. Natywny most korzysta z pluginu v2 i adnotacji `@UsedByGodot`. Wersja 1.3.1 zachowuje zależności bazy 1.3.0-rc1. Oficjalne metadane Maven wskazują Mobile Ads 25.5.0 i UMP 4.0.0 jako aktualne. Billing 9.1.0 zachowano dla tej integracji. Przykład Rewarded od Google opisuje użycie SDK, UMP i identyfikatory reklam testowych. [Godot 4.7.2 Android](https://github.com/godotengine/godot/tree/4.7.2-stable/platform/android/java) · [Godot v2](https://github.com/godotengine/godot-docs/blob/4.7/tutorials/platform/android/android_plugin.rst) · [Mobile Ads](https://dl.google.com/dl/android/maven2/com/google/android/gms/play-services-ads/maven-metadata.xml) · [UMP](https://dl.google.com/dl/android/maven2/com/google/android/ump/user-messaging-platform/maven-metadata.xml) · [Billing](https://dl.google.com/dl/android/maven2/com/android/billingclient/billing/maven-metadata.xml) · [Przykład Google Rewarded](https://github.com/googleads/googleads-mobile-android-examples/tree/eac5db1a64ff2858676c98889c275cef926e3ab6/java/admob/RewardedVideoExample)
 
-Wartość 36 jest jawna w obu presetach i została sprawdzona w gotowym APK. Bezpośredni odczyt stron pomocy Google Play w tej chmurze zwracał HTTP 403. Przed pierwszym zgłoszeniem aplikacji sprawdź wymagania obowiązujące w Play Console. [Wymagania poziomu docelowego Google Play](https://support.google.com/googleplay/android-developer/answer/11926878)
+Wartość 36 jest jawna we wszystkich presetach Androida. Bezpośredni odczyt stron pomocy Google Play w tej chmurze zwracał HTTP 403. Przed zgłoszeniem aktualizacji sprawdź wymagania obowiązujące w Play Console. [Wymagania poziomu docelowego Google Play](https://support.google.com/googleplay/android-developer/answer/11926878)
 
 ## Budowa i instalacja APK
 
@@ -34,20 +34,9 @@ APK debug i podpis aplikacji z Google Play wykorzystują zwykle inne klucze. Je�
 
 ## AdMob i formularze prywatności
 
-- Domyślna kompilacja używa przykładowego ID aplikacji Google `ca-app-pub-3940256099942544~3347511713` oraz oficjalnej jednostki Rewarded `ca-app-pub-3940256099942544/5224354917`. Etykieta **Test AdMob** wskazuje prawdziwe żądanie reklamy testowej. Kompilacja debug zawsze używa testowej jednostki Rewarded.
-- We własnym AdMob utwórz aplikację Android o podanej nazwie pakietu. Ustaw w kompilacji `GALAXY_ADMOB_APP_ID` oraz ID pięciu jednostek Rewarded z tabeli. Zwykły APK debug korzysta z przykładowych reklam.
-- W **Privacy & messaging** opublikuj wymagane regionalnie komunikaty i powiąż je z aplikacją. Przy uruchomieniu gry UMP aktualizuje status i pokazuje wymagany formularz. SDK reklam pobiera reklamę dopiero po potwierdzeniu `canRequestAds()`. Przycisk **Opcje prywatności reklam** w ustawieniach otwiera formularz, jeśli status UMP to `REQUIRED`. AdMob służy też do dodania telefonów testowych do konta i sprawdzenia statusów zgód właściwych dla aplikacji.
-- Kompilacja debug przyjmuje `GALAXY_UMP_DEBUG_DEVICE` i `GALAXY_UMP_DEBUG_GEOGRAPHY` do testów na zarejestrowanym telefonie. Obsługiwane wartości regionu to `eea`, `us` i `other`. [Scenariusze Android](release/ANDROID_QA_0_7_PL.md)
-- Ustaw `GALAXY_PRIVACY_POLICY_URL` na publiczny adres HTTPS polityki. Gra pokazuje link w ustawieniach. Gradle wymaga tego adresu przy produkcyjnym Billing lub konfigurowaniu rzeczywistego App ID AdMob. [Projekty polityki i Data Safety](release/policy)
-- Sprawdź wszystkie pięć dobrowolnych wejść. Odbierz nagrodę po ukończeniu reklamy, zamknij kolejną reklamę przed nagrodą i sprawdź tryb bez sieci. Kod przyznaje nagrodę na podstawie sygnału SDK `onUserEarnedReward`, po zamknięciu widoku. Zamknięcie i błąd bez sygnału nagrody nie przyznają wypłaty. W Play Console uzupełnij deklarację reklam i Kartę bezpieczeństwa danych zgodnie z konfiguracją SDK. Przed włączeniem własnych jednostek sprawdź aktualną treść zasad Rewarded w konsoli. [Zasady reklam z nagrodą](https://support.google.com/admob/answer/7313578) · [Rewarded](https://developers.google.com/admob/android/rewarded) · [Reklamy testowe](https://developers.google.com/admob/android/test-ads) · [UMP](https://developers.google.com/admob/android/privacy)
+APK debug, strukturalny AAB QA i podpisany AAB do testów licencyjnych korzystają z oficjalnych przykładów Google. Wariant `play` przekazuje produkcyjne identyfikatory przez Gradle do manifestu i wymaga `GALAXY_PRIVACY_POLICY_URL`. Billing pozostaje zablokowany w wariancie produkcyjnym. Manifest zachowuje dotychczasowe usuwanie opcjonalnych uprawnień AD_ID oraz AdServices. [Identyfikatory, UMP i app-ads.txt](ADMOB_SETUP_PL.md)
 
-| Zmienna | Dobrowolna nagroda |
-| --- | --- |
-| `GALAXY_ADMOB_REWARDED_BONUS` | 150 Credits dziennie |
-| `GALAXY_ADMOB_REWARDED_MATERIALS` | 45 materiałów dziennie, wspólny limit sklepu i hangaru |
-| `GALAXY_ADMOB_REWARDED_DOUBLE` | Jedno podwojenie podstawowej wypłaty po zwycięstwie |
-| `GALAXY_ADMOB_REWARDED_BOSS` | 35 materiałów raz po pokonaniu bossa |
-| `GALAXY_ADMOB_REWARDED_REVIVE` | Jedno ożywienie z połową kadłuba na lot |
+Natywny most obsługuje pięć miejsc Rewarded i jeden Interstitial. Wersja desktopowa utrzymuje jawnie oznaczony symulator. Kroki weryfikacji zgód, wygasania i niedostępnej reklamy opisuje plan prób. [Scenariusze Androida](release/google-play/PLAY_TESTING.md)
 
 ## Produkty i testy Google Play
 
@@ -71,18 +60,13 @@ Portfel zatwierdza płatne Crystals, wydatki i zwroty na serwerze. Gdy Publisher
 
 ## Podpisany AAB do dystrybucji
 
-Włącz **Play App Signing**. Właściciel aplikacji używa własnego klucza przesyłania zgodnego z aplikacją w Play Console. Ścieżkę do klucza trzymaj poza repozytorium. Przekaż ścieżkę, alias i hasło przez prywatne zmienne środowiskowe lub menedżer sekretów CI, a potem uruchom eksport. [Podpisywanie Androida](https://developer.android.com/studio/publish/app-signing)
+Użyj istniejącego klucza przesyłania powiązanego z pakietem w Play Console. Podaj poza repozytorium `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER`, `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`, publiczny `GALAXY_PRIVACY_POLICY_URL` (`https://warszawa-uslugi.pl/privacy.html`) i odcisk `GALAXY_PLAY_UPLOAD_CERT_SHA256` z **App integrity**. Jeżeli klucz ma odrębne hasło wpisu, podaj je w `ANDROID_KEY_PASSWORD`. Skrypt podpisuje gotowy AAB przez `jarsigner` z użyciem istniejącego klucza PKCS#12.
 
 ```sh
-export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/prywatna/sciezka/do/klucza.jks
-export GODOT_ANDROID_KEYSTORE_RELEASE_USER=alias_klucza_przesylania
-read -rs GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
-export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
-godot --headless --export-release "Android Play AAB" build/android/GalaxyStrike-Play.aab
-unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+bash tools/build_android_rc.sh play build/android/GalaxyStrike-1.3.1-Play.aab
 ```
 
-Zweryfikuj podpis poleceniami `jarsigner -verify` i `bundletool validate`. Porównaj odcisk certyfikatu z kluczem przesyłania w Play Console. Zwiększ `version/code` w obu presetach, jeśli Play Console widziało już numer **13**. [Instrukcja publikacji](release/PUBLICATION_PL.md)
+Skrypt porównuje podpis AAB z kluczem przesyłania. Gdy ustawiono `BUNDLETOOL_JAR`, waliduje też strukturę. Jeżeli kod 16 wystąpił w którymkolwiek kanale Play, ustaw wartość większą od najwyższej użytej we wszystkich presetach Androida. Ręczny workflow **Android Play update** przygotowuje APK i podpisany AAB jako artefakty GitHub Actions. [Aktualizacja i podpisywanie](JAK_OPUBLIKOWAC_GALAXY_STRIKE_GOOGLE_PLAY.md)
 
 ## Testy projektu
 
@@ -91,4 +75,4 @@ python3 -m unittest discover -s server -v
 bash tests/run.sh --full-mission
 ```
 
-Test serwera korzysta z kontrolowanych odpowiedzi Publisher API. Test Godot obejmuje przywracanie salda, błędy zapisu i niedostępność sieci. Wersja stacjonarna korzysta z oznaczonego symulatora. Stan prób na telefonie i wyniki eksportu znajdują się w raporcie. [Raport 1.1.0](VERSION_VERTICAL_1_1_0.md) · [Scenariusze Android](MONETIZATION_QA.md)
+Test serwera korzysta z kontrolowanych odpowiedzi Publisher API. Test Godot obejmuje przywracanie salda, błędy zapisu i niedostępność sieci. Wersja stacjonarna korzysta z oznaczonego symulatora. Stan prób na telefonie i wyniki eksportu znajdują się w raporcie. [Scenariusze Androida](release/google-play/PLAY_TESTING.md)

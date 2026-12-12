@@ -5,6 +5,8 @@ const Pilot := preload("res://data/pilot_progression.gd")
 const Offers := preload("res://data/store/commerce_catalog.gd")
 const Campaign := preload("res://vertical/campaign.gd")
 const Metrics := preload("res://commerce/metrics.gd")
+const Ads := preload("res://commerce/ad_service.gd")
+const SimulatedAds := preload("res://commerce/test_ad_adapter.gd")
 const DAY := "2026-11-24"
 
 var _save := "user://store-1-1-qa-%d" % Time.get_ticks_usec()
@@ -19,6 +21,7 @@ func _run() -> void:
 		await _test_rewards()
 		await _test_draft_offer()
 		await _test_display_prices()
+		await _test_interstitials()
 	else:
 		await _capture_shop()
 	print("QA monetization 1.1: %d failure(s)" % failures)
@@ -207,6 +210,113 @@ func _test_display_prices() -> void:
 	_check(game.find_child("Product_season_helion", true, false) != null, "safe Android keeps an owned Helion entitlement visible")
 	await _click("StoreTab_gear")
 	_check(_button("BuyOffer_equipment_patrol") != null, "safe Android keeps earned-currency purchases available")
+
+
+func _test_interstitials() -> void:
+	game.queue_free()
+	await _frames(3)
+	_save += "-ads"
+	_open_game()
+	var cooldown_file := _save + "-fullscreen.cfg"
+	game.ads.cooldown_path = cooldown_file
+	game.test_ads.interstitial_enabled = true
+	game.test_ads.interstitial_scenario = "dismissed"
+	var audio_changes: Array[bool] = []
+	game.ads.fullscreen_changed.connect(func(showing: bool) -> void: audio_changes.append(showing))
+
+	game._open_hangar()
+	_check(game.test_ads.interstitial_requests == 0, "opening the hangar from launch never attempts an interstitial")
+	game._open_campaign()
+	game._launch_stage("echo")
+	game._open_hangar()
+	_check(game.phase == "combat" and game.test_ads.interstitial_requests == 0, "live combat cannot open an interstitial")
+	game._return_to_menu()
+	_check(_pilot().commerce.ad_missions == 0, "abandoning a flight never advances the ad counter")
+
+	_end_ad_test_flight(true)
+	game._open_hangar()
+	_check(_pilot().commerce.ad_missions == 0 and game.test_ads.interstitial_requests == 0,
+		"a tutorial result does not count or request an interstitial")
+	for number in range(1, 4):
+		var flight_id := _end_ad_test_flight()
+		game.flight.mission_ended.emit(_report("echo"))
+		var replay: Dictionary = game.progression.credit_mission(_report("echo"), "peryhelium", flight_id)
+		_check(not replay.ok and _pilot().commerce.ad_missions == number, "mission receipt advances ad cadence only once")
+		_check(game.test_ads.interstitial_requests == 0, "result itself does not interrupt the player")
+		game._open_hangar()
+	_check(game.phase == "hangar" and game.ads.busy() and game.test_ads.interstitial_requests == 1,
+		"the third completed flight requests once on the way to the hangar")
+	var coins: int = _pilot().coins
+	game._open_hangar()
+	await _frames(3)
+	_check(not game.ads.busy() and audio_changes == [true, false] and _pilot().coins == coins,
+		"interstitial dismissal resumes audio without awarding currency")
+
+	var restarted := Ads.new()
+	restarted.cooldown_path = cooldown_file
+	root.add_child(restarted)
+	var restarted_provider := SimulatedAds.new()
+	restarted_provider.interstitial_enabled = true
+	restarted.configure(restarted_provider)
+	restarted.request_interstitial(6)
+	var saved_profile := Pilot.new()
+	saved_profile.save_path = _save
+	saved_profile.load_profile()
+	_check(restarted_provider.interstitial_requests == 0 and saved_profile.snapshot().profile.commerce.ad_missions == 3,
+		"cooldown and completed-mission count survive reloading")
+	restarted.queue_free()
+
+	game.ads._fullscreen_until_ticks = 0
+	game.ads._last_fullscreen_at = Time.get_unix_time_from_system() - 179.0
+	for number in range(4, 7):
+		_end_ad_test_flight()
+		game._open_hangar()
+	_check(game.test_ads.interstitial_requests == 1, "an interstitial is suppressed at 179 seconds")
+
+	game.ads._fullscreen_until_ticks = 0
+	game.ads._last_fullscreen_at = Time.get_unix_time_from_system() - 180.0
+	for number in range(7, 10):
+		_end_ad_test_flight()
+		if number == 9:
+			game.test_ads.scenario = "cancelled"
+			game._request_ad("double")
+			game.test_ads.diagnostic.emit(game.ads._request, "showing")
+			await _frames(3)
+		game._open_hangar()
+	_check(game.test_ads.interstitial_requests == 1, "even an unearned Rewarded impression resets the cooldown")
+
+	game.ads._fullscreen_until_ticks = 0
+	game.ads._last_fullscreen_at = Time.get_unix_time_from_system() - 180.0
+	for number in range(10, 13):
+		_end_ad_test_flight()
+		game.billing._busy = number == 12
+		game._open_hangar()
+	game.billing._busy = false
+	_check(game.test_ads.interstitial_requests == 1, "an active purchase skips the interstitial opportunity")
+
+	game.test_ads.interstitial_scenario = "unavailable"
+	for number in range(13, 16):
+		_end_ad_test_flight()
+		game._open_hangar()
+	await _frames(3)
+	_check(game.phase == "hangar" and not game.ads.busy() and game.test_ads.interstitial_requests == 2,
+		"at 180 seconds or later a no-fill request leaves the hangar usable")
+
+	for number in range(16, 19):
+		_end_ad_test_flight()
+		if number == 18:
+			game.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		game._open_hangar()
+	game.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_check(game.test_ads.interstitial_requests == 2, "resume never displays an opportunity skipped in the background")
+
+
+func _end_ad_test_flight(tutorial := false) -> String:
+	game._open_campaign()
+	game._launch_stage("echo")
+	game.active_sortie.tutorial = tutorial
+	game.flight.mission_ended.emit(_report("echo"))
+	return game._flight_id
 
 
 func _capture_shop() -> void:

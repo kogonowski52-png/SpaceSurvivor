@@ -1,5 +1,5 @@
 extends SceneTree
-## Run once under the 1.2.0 checkout, then under this checkout with the same isolated data directory.
+## Run on a release baseline and then on the update, with the same isolated data directory.
 
 const Profile := preload("res://data/pilot_progression.gd")
 const SAVE := "user://play_debug_progress"
@@ -19,26 +19,26 @@ func _run() -> void:
 	var version := str(ProjectSettings.get_setting("application/config/version"))
 	var writing := OS.get_cmdline_user_args().has("--write-baseline")
 	if writing:
-		if version != "1.2.0" or not _create_baseline(pilot):
-			printerr("FAIL: 1.2.0 baseline profile could not be committed")
+		if version not in ["1.2.0", "1.3.0-rc1"] or not _create_baseline(pilot):
+			printerr("FAIL: release baseline profile could not be committed")
 			quit(1)
 			return
-		# Use 1.2.0's canonical on-disk reading, including normalized default ranks.
+		# Use the release's canonical on-disk reading, including normalized defaults.
 		pilot.load_profile()
 		var file := FileAccess.open(FINGERPRINT, FileAccess.WRITE)
 		file.store_string(_state_digest(pilot))
 		file.close()
-		print("PASS: a real 1.2.0 process committed the original Android debug save path")
+		print("PASS: %s committed a profile under the Android save path" % version)
 	else:
 		var expected := FileAccess.get_file_as_string(FINGERPRINT).strip_edges()
 		var data: Dictionary = pilot.snapshot().profile
-		var preserved := version == "1.3.0-rc1" and expected.length() == 64 and _state_digest(pilot) == expected
+		var preserved := version in ["1.3.0-rc1", "1.3.1"] and expected.length() == 64 and _state_digest(pilot) == expected
 		preserved = preserved and data.campaign.size() == 2 and "season_helion" in data.commerce.entitlements
 		if not preserved:
-			printerr("FAIL: 1.3.0-rc1 update changed original profile fields")
+			printerr("FAIL: update %s changed original profile fields" % version)
 			quit(1)
 			return
-		print("PASS: 1.3.0-rc1 reads the same balances, records, upgrades, items, receipts and Helion rights")
+		print("PASS: %s reads the same balances, records, upgrades, items, receipts and Helion rights" % version)
 	quit(0)
 
 

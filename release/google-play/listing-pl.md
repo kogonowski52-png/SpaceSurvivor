@@ -28,7 +28,7 @@ Zwycięstwa i kalendarz przynoszą Credits, materiały i Crystals. Podstawowa ka
 
 ## Informacje o nowej wersji
 
-Kandydat 1.3.0 do testów. Kampania ma 10 misji i trzech bossów. Możesz dobrać jakość grafiki, limit 30 FPS i tryb oszczędzania energii. W tym wydaniu zakupy za pieniądze są wyłączone.
+Dodaliśmy dobrowolne reklamy z nagrodą i reklamy pełnoekranowe podczas powrotu do hangaru. Opcje prywatności reklam są dostępne w ustawieniach zgodnie z wymaganiami regionu. Twoje postępy w kampanii i wyposażenie pozostają w zapisie.
 
 ## Frazy ASO do pracy nad kartą
 

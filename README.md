@@ -1,6 +1,6 @@
 # Galaxy Strike — Próg Helionu
 
-Pionowa strzelanka 2D w Godot 4.7.2 stable. Pierwszy rozdział ma dziesięć lotów w czterech sektorach oraz trzy okręty dowodzenia. Zacznij w Echu pasa, przebij się przez Wrakowisko Tytana i pokonaj Nadira w Sercu Otchłani. Atlas pozwala powtarzać ukończone loty i poprawiać wynik oraz ocenę gwiazdkową. [Kandydat 1.3.0-rc1 i paczki](VERSION_VERTICAL_1_3_0_RC1.md) · [Kandydat 1.2.0](VERSION_VERTICAL_1_2_0.md) · [Kampania 1.0.0](VERSION_VERTICAL_1_0_0.md)
+Pionowa strzelanka 2D w Godot 4.7.2 stable. Pierwszy rozdział ma dziesięć lotów w czterech sektorach oraz trzy okręty dowodzenia. Zacznij w Echu pasa, przebij się przez Wrakowisko Tytana i pokonaj Nadira w Sercu Otchłani. Atlas pozwala powtarzać ukończone loty i poprawiać wynik oraz ocenę gwiazdkową. [Baza aktualizacji 1.3.0-rc1 i paczki](VERSION_VERTICAL_1_3_0_RC1.md) · [Kandydat 1.2.0](VERSION_VERTICAL_1_2_0.md) · [Kampania 1.0.0](VERSION_VERTICAL_1_0_0.md)
 
 ## Sterowanie
 
@@ -36,10 +36,12 @@ Pierwszy test prowadzi pilota przez dziesięć lotów i sprawdza migrację, zapi
 Zainstaluj szablony eksportu dokładnie dla Godot 4.7.2 stable. W edytorze ustaw JDK 17 i Android SDK 36. [Instrukcja Google Play i podpis](JAK_OPUBLIKOWAC_GALAXY_STRIKE_GOOGLE_PLAY.md) · [AdMob i Billing](release/google-play/INTEGRATIONS.md)
 
 ```sh
-bash tools/build_android_rc.sh debug build/android/GalaxyStrike-Vertical.apk
+bash tools/build_android_rc.sh debug build/android/GalaxyStrike-1.3.1-debug.apk
 ```
 
-Preset `Android` generuje debug APK dla arm64-v8a i x86_64. Aplikacja zachowuje identyfikator `com.galaxystrike.spacesurvivor`. Aktualizacja istniejącej instalacji wymaga zgodnego podpisu. Do równoległego testowania 0.7.x i kampanii użyj oddzielnych profili Android albo urządzeń.
+Aktualizacja **1.3.1** (kod **16**) zachowuje pakiet `com.galaxystrike.spacesurvivor` oraz zapis wersji 1.3.0-rc1. APK debug dla arm64-v8a i x86_64 używa oficjalnych reklam testowych Google. Podpisany AAB dla istniejącej aplikacji wymaga klucza przesyłania i publicznego adresu polityki prywatności. [Budowa i podpis](ANDROID_INTEGRATION.md)
+
+AdMob w wydaniu Play obsługuje pięć dobrowolnych reklam Rewarded oraz Interstitial przy powrocie z wyniku do hangaru po co trzeciej zapisanej misji, z odstępem 180 sekund od ostatniej reklamy pełnoekranowej. UMP obsługuje zgodę i jej zmianę w ustawieniach gry. Zakupy za prawdziwe pieniądze są wyłączone w wydaniu produkcyjnym. [Konfiguracja AdMob i UMP](ADMOB_SETUP_PL.md)
 
 ## Projekt
 

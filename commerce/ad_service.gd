@@ -10,6 +10,9 @@ signal fullscreen_changed(showing: bool)
 
 const Adapter := preload("res://commerce/ad_adapter.gd")
 const Offers := preload("res://data/store/commerce_catalog.gd")
+const INTERSTITIAL_EVERY_MISSIONS := 3
+const FULLSCREEN_COOLDOWN_SECONDS := 180
+const INTERSTITIAL := "interstitial"
 const MESSAGES := {
 	"cancelled": "Reklama zamknięta przed końcem. Nagroda nie została przyznana.",
 	"network_error": "Błąd połączenia z reklamą. Spróbuj ponownie.",
@@ -27,6 +30,10 @@ var _placement := ""
 var _scope := ""
 var privacy_required := false
 var _fullscreen := false
+var _was_shown := false
+var _fullscreen_until_ticks := 0
+var _last_fullscreen_at := 0.0
+var cooldown_path := ""
 
 
 func configure(provider: Adapter) -> void:
@@ -35,6 +42,10 @@ func configure(provider: Adapter) -> void:
 	provider.privacy_changed.connect(_on_privacy)
 	provider.diagnostic.connect(_on_diagnostic)
 	add_child(provider)
+	if not cooldown_path.is_empty():
+		var saved := ConfigFile.new()
+		if saved.load(cooldown_path) == OK:
+			_last_fullscreen_at = clampf(float(saved.get_value("ads", "last_fullscreen", 0)), 0.0, Time.get_unix_time_from_system())
 
 
 func busy() -> bool:
@@ -69,7 +80,9 @@ func _on_diagnostic(id: String, state: String) -> void:
 			diagnostic_changed.emit(state, "")
 	elif id == _request:
 		diagnostic_changed.emit(state, _placement)
-		if state == "showing":
+		if state == "showing" and not _was_shown:
+			_was_shown = true
+			_record_fullscreen()
 			_set_fullscreen(true)
 		elif state == "closed":
 			_set_fullscreen(false)
@@ -87,12 +100,39 @@ func request(placement: String, scope: String) -> void:
 	_placement = placement
 	_scope = scope
 	_request = Crypto.new().generate_random_bytes(12).hex_encode()
-	var timeout := 35.0 if adapter.is_test() else 180.0
-	get_tree().create_timer(timeout).timeout.connect(_expire.bind(_request))
+	if adapter.is_test():
+		get_tree().create_timer(35.0).timeout.connect(_expire.bind(_request))
 	activity.emit("rewarded_request", {"placement": placement, "source": source()})
 	diagnostic_changed.emit("requested", placement)
 	status_changed.emit("loading", "Symulacja reklamy…" if adapter.is_test() else "Ładowanie reklamy…")
 	adapter.show_rewarded(_request, placement)
+
+
+func request_interstitial(completed_missions: int) -> void:
+	if busy() or not adapter.supports_interstitial() or completed_missions <= 0:
+		return
+	if completed_missions % INTERSTITIAL_EVERY_MISSIONS != 0:
+		return
+	if Time.get_ticks_msec() < _fullscreen_until_ticks or (
+			_last_fullscreen_at > 0.0
+			and Time.get_unix_time_from_system() - _last_fullscreen_at < FULLSCREEN_COOLDOWN_SECONDS):
+		return
+	_placement = INTERSTITIAL
+	_request = Crypto.new().generate_random_bytes(12).hex_encode()
+	diagnostic_changed.emit("requested", _placement)
+	adapter.show_interstitial(_request)
+
+
+func _record_fullscreen() -> void:
+	_last_fullscreen_at = Time.get_unix_time_from_system()
+	_fullscreen_until_ticks = Time.get_ticks_msec() + FULLSCREEN_COOLDOWN_SECONDS * 1000
+	if cooldown_path.is_empty():
+		return
+	var saved := ConfigFile.new()
+	saved.set_value("ads", "last_fullscreen", _last_fullscreen_at)
+	var temporary := cooldown_path + ".tmp"
+	if saved.save(temporary) != OK or DirAccess.rename_absolute(temporary, cooldown_path) != OK:
+		push_warning("Could not save the fullscreen ad cooldown.")
 
 
 func _expire(id: String) -> void:
@@ -108,8 +148,13 @@ func _received(id: String, state: String) -> void:
 	var scope := _scope
 	_placement = ""
 	_scope = ""
+	if _was_shown:
+		_record_fullscreen()
+		_was_shown = false
 	_set_fullscreen(false)
 	diagnostic_changed.emit(state, placement)
+	if placement == INTERSTITIAL:
+		return
 	var fields := {"placement": placement, "source": source()}
 	var availability := "available" if state in ["rewarded", "cancelled"] else state
 	activity.emit("rewarded_availability", fields.merged({"state": availability}))

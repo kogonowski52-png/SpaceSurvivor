@@ -21,6 +21,14 @@ func show_rewarded(request_id: String, placement: String) -> void:
 	_bridge.showRewarded(request_id, placement)
 
 
+func supports_interstitial() -> bool:
+	return _bridge != null and _bridge.has_method("showInterstitial")
+
+
+func show_interstitial(request_id: String) -> void:
+	_bridge.showInterstitial(request_id)
+
+
 func uses_sample_ads() -> bool:
 	return _bridge != null and _bridge.testAds()
 

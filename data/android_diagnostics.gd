@@ -15,7 +15,7 @@ const WORDS := {
 	"privacy_saved": "zapisano wybór", "privacy_error": "błąd formularza",
 	"idle": "czeka na wybór", "requested": "prośba gracza", "loading": "ładowanie",
 	"ready": "gotowa", "showing": "wyświetlana", "earned": "SDK potwierdziło ukończenie",
-	"closed": "zamknięta", "rewarded": "ukończona", "granted": "nagroda przyznana",
+	"closed": "zamknięta", "dismissed": "zamknięta", "rewarded": "ukończona", "granted": "nagroda przyznana",
 	"save_error": "nie udało się zapisać nagrody", "unavailable": "niedostępna",
 	"network_error": "błąd połączenia", "timeout": "upłynął czas oczekiwania",
 	"background": "przerwano po przejściu do tła", "consent": "brak uprawnienia UMP",
@@ -38,7 +38,7 @@ var _peak_shots := 0
 
 
 func record_ad(state: String, placement: String) -> bool:
-	if not WORDS.has(state) or (not placement.is_empty() and not Placements.ADS.has(placement)):
+	if not WORDS.has(state) or (placement not in ["", "interstitial"] and not Placements.ADS.has(placement)):
 		return false
 	if state.begins_with("sdk_"):
 		_sdk = state
@@ -53,7 +53,7 @@ func record_ad(state: String, placement: String) -> bool:
 
 
 func status() -> String:
-	return "SDK · %s\nPrywatność · %s\nRewarded · %s" % [WORDS[_sdk], WORDS[_consent], WORDS[_ad]]
+	return "SDK · %s\nPrywatność · %s\nReklamy · %s" % [WORDS[_sdk], WORDS[_consent], WORDS[_ad]]
 
 
 func note_setup(level: String, elapsed_usec: int) -> void:

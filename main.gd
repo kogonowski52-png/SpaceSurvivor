@@ -192,16 +192,19 @@ func _return_to_menu() -> void:
 func _open_hangar() -> void:
 	if (phase != "menu" and phase != "result") or ads.busy():
 		return
+	var completed := int(_result.get("ad_missions", 0)) if phase == "result" else 0
 	phase = "hangar"
 	_ad_message = ""
 	flight_audio.set_scene(phase)
 	flight_audio.play_event("navigation")
 	_discard_arena()
 	ui.show_hangar(_hangar_data())
+	if not _app_in_background and not billing.busy():
+		ads.request_interstitial(completed)
 
 
 func _hangar_action(action: String, value: String) -> void:
-	if phase != "hangar":
+	if phase != "hangar" or ads.busy():
 		return
 	match action:
 		"back":
@@ -294,7 +297,8 @@ func _finish_mission(result: Dictionary) -> void:
 	_combat_actor().set_suspended(true)
 	flight_audio.play_event("victory" if result.get("won", false) else "defeat")
 	_result = result.duplicate()
-	_result.merge(progression.credit_mission(result, active_sortie.sector_id, _flight_id), true)
+	_result.merge(progression.credit_mission(result, active_sortie.sector_id, _flight_id,
+		active_sortie.get("tutorial", false)), true)
 	_result.sector_title = active_sortie.sector_title
 	_result.duration = active_sortie.duration
 	var fields := {"level": result.get("stage", active_sortie.sector_id), "seconds": int(result.get("seconds", 0)),
@@ -325,7 +329,9 @@ func _setup_commerce() -> void:
 	ads.fullscreen_changed.connect(_ad_presentation)
 	if OS.has_feature("android"):
 		billing.configure(progression, AndroidBillingAdapter.new())
-		ads.configure(AndroidAdAdapter.new())
+		var android_ads := AndroidAdAdapter.new()
+		ads.cooldown_path = "user://ad_fullscreen.cfg"
+		ads.configure(android_ads)
 	else:
 		test_billing = TestBillingAdapter.new()
 		test_billing.ledger_path = billing_ledger_path
@@ -397,7 +403,7 @@ func _refresh_store() -> void:
 
 
 func _store_action(action: String, value: String) -> void:
-	if phase != "store":
+	if phase != "store" or ads.busy():
 		return
 	match action:
 		"back":
@@ -493,6 +499,8 @@ func _refresh_result() -> void:
 
 
 func _request_ad(placement: String) -> void:
+	if billing.busy() or _app_in_background:
+		return
 	var scope := _flight_id
 	match placement:
 		"bonus":

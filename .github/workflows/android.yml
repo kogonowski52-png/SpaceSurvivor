@@ -1,0 +1,162 @@
+name: Android Play update
+
+on:
+  push:
+    branches: [admob-1.3.1]
+  workflow_dispatch:
+    inputs:
+      highest_play_version_code:
+        description: Highest versionCode used in any Google Play track
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    environment: google-play
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-36 build-tools;36.1.0 platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install checked Godot tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          binary=Godot_v4.7.2-stable_linux.x86_64
+          templates=Godot_v4.7.2-stable_export_templates.tpz
+          release=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fsSL --retry 2 "$release/$binary.zip" -o "$binary.zip"
+          curl -fsSL --retry 2 "$release/$templates" -o "$templates"
+          printf '%s  %s\n' \
+            9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65 "$binary.zip" \
+            ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079 "$templates" | sha512sum -c
+          unzip -q "$binary.zip"
+          data_dir="$RUNNER_TEMP/godot-data"
+          template_dir="$data_dir/godot/export_templates/4.7.2.stable"
+          mkdir -p "$template_dir"
+          unzip -jq "$templates" 'templates/android*' -d "$template_dir"
+          curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o bundletool.jar
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 bundletool.jar | sha256sum -c
+          {
+            printf 'GODOT_BIN=%s/%s\n' "$RUNNER_TEMP" "$binary"
+            printf 'XDG_DATA_HOME=%s\n' "$data_dir"
+            printf 'BUNDLETOOL_JAR=%s/bundletool.jar\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+      - name: Check release base and version
+        shell: bash
+        env:
+          HIGHEST_PLAY_CODE: ${{ inputs.highest_play_version_code || vars.GALAXY_PLAY_HIGHEST_VERSION_CODE || '15' }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 5281263fcfea3a08415ee894b6b8c6d7b6f8260f HEAD
+          [[ "$HIGHEST_PLAY_CODE" =~ ^[0-9]+$ ]]
+          version="$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)"
+          code="$(sed -n 's/^version\/code=//p' export_presets.cfg | sort -u)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[0-9]+$ ]]
+          (( code >= 16 && code > HIGHEST_PLAY_CODE ))
+          printf 'RELEASE_VERSION=%s\nRELEASE_CODE=%s\n' "$version" "$code" >> "$GITHUB_ENV"
+      - name: Build and verify debug APK with Google test ads
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/android/GalaxyStrike-$RELEASE_VERSION-debug.apk"
+          bash tools/build_android_rc.sh debug "$apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.1.0/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/debug-manifest.txt"
+          rg -Fq 'ca-app-pub-3940256099942544~3347511713' "$RUNNER_TEMP/debug-manifest.txt"
+          rg -Fq 'ca-app-pub-3940256099942544/5224354917' "$RUNNER_TEMP/debug-manifest.txt"
+          rg -Fq 'ca-app-pub-3940256099942544/1033173712' "$RUNNER_TEMP/debug-manifest.txt"
+          if rg -Fq 'ca-app-pub-5988667220268461' "$RUNNER_TEMP/debug-manifest.txt"; then exit 1; fi
+      - name: Build and verify production AAB
+        shell: bash
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GALAXY_PLAY_UPLOAD_CERT_SHA256: ${{ vars.GALAXY_PLAY_UPLOAD_CERT_SHA256 || '93:DB:B9:D6:C7:36:28:FF:A9:BD:C0:D8:73:95:23:D2:3D:BF:C3:76:88:2A:20:A0:3D:B7:5E:27:5F:61:3C:72' }}
+          GALAXY_PRIVACY_POLICY_URL: ${{ vars.GALAXY_PRIVACY_POLICY_URL || 'https://warszawa-uslugi.pl/privacy.html' }}
+          GALAXY_ADMOB_APP_ID: ${{ vars.GALAXY_ADMOB_APP_ID }}
+          GALAXY_ADMOB_REWARDED_BONUS: ${{ vars.GALAXY_ADMOB_REWARDED_BONUS }}
+          GALAXY_ADMOB_REWARDED_DOUBLE: ${{ vars.GALAXY_ADMOB_REWARDED_DOUBLE }}
+          GALAXY_ADMOB_REWARDED_REVIVE: ${{ vars.GALAXY_ADMOB_REWARDED_REVIVE }}
+          GALAXY_ADMOB_INTERSTITIAL: ${{ vars.GALAXY_ADMOB_INTERSTITIAL }}
+          GALAXY_ADMOB_REWARDED_MATERIALS: ${{ vars.GALAXY_ADMOB_REWARDED_MATERIALS }}
+          GALAXY_ADMOB_REWARDED_BOSS: ${{ vars.GALAXY_ADMOB_REWARDED_BOSS }}
+        run: |
+          set -euo pipefail
+          : "${UPLOAD_KEYSTORE_BASE64:?Configure the existing Play upload key in the google-play environment}"
+          : "${ANDROID_KEY_PASSWORD:?Configure the existing key entry password in the google-play environment}"
+          : "${GALAXY_PLAY_UPLOAD_CERT_SHA256:?Configure the upload certificate fingerprint from Play Console}"
+          : "${GALAXY_PRIVACY_POLICY_URL:?Configure the existing public HTTPS privacy policy}"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 "$GALAXY_PRIVACY_POLICY_URL" -o /dev/null
+          umask 077
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$(mktemp "$RUNNER_TEMP/galaxy-upload.XXXXXX.p12")"
+          trap 'rm -f -- "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"' EXIT
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          unset UPLOAD_KEYSTORE_BASE64
+          bundle="build/android/GalaxyStrike-$RELEASE_VERSION-Play.aab"
+          bash tools/build_android_rc.sh play "$bundle"
+          java -jar "$BUNDLETOOL_JAR" dump manifest --bundle="$bundle" --module=base > "$RUNNER_TEMP/play-manifest.xml"
+          java -jar "$BUNDLETOOL_JAR" dump config --bundle="$bundle" > "$RUNNER_TEMP/play-config.json"
+          rg -q 'PAGE_ALIGNMENT_16K' "$RUNNER_TEMP/play-config.json"
+          python3 - "$RUNNER_TEMP/play-manifest.xml" <<'PY'
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          attr = "{http://schemas.android.com/apk/res/android}"
+          manifest = ET.parse(sys.argv[1]).getroot()
+          application = manifest.find("application")
+          metadata = {item.get(attr + "name"): item.get(attr + "value") for item in application.findall("meta-data")}
+          ad_prefix = "ca-app-pub-5988667220268461"
+          bonus_unit = os.getenv("GALAXY_ADMOB_REWARDED_BONUS") or f"{ad_prefix}/9888390772"
+          double_unit = os.getenv("GALAXY_ADMOB_REWARDED_DOUBLE") or f"{ad_prefix}/2584615828"
+          expected = {
+              "com.google.android.gms.ads.APPLICATION_ID": os.getenv("GALAXY_ADMOB_APP_ID") or f"{ad_prefix}~9453276503",
+              "com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT": "true",
+              "com.galaxystrike.rewarded_bonus": bonus_unit,
+              "com.galaxystrike.rewarded_double": double_unit,
+              "com.galaxystrike.rewarded_revive": os.getenv("GALAXY_ADMOB_REWARDED_REVIVE") or f"{ad_prefix}/9131656964",
+              "com.galaxystrike.rewarded_materials": os.getenv("GALAXY_ADMOB_REWARDED_MATERIALS") or bonus_unit,
+              "com.galaxystrike.rewarded_boss": os.getenv("GALAXY_ADMOB_REWARDED_BOSS") or double_unit,
+              "com.galaxystrike.interstitial": os.getenv("GALAXY_ADMOB_INTERSTITIAL") or f"{ad_prefix}/9804951096",
+              "com.galaxystrike.privacy_policy": os.environ["GALAXY_PRIVACY_POLICY_URL"],
+              "com.galaxystrike.license_checkout": "disabled",
+              "com.galaxystrike.draft_catalog": "disabled",
+          }
+          assert manifest.get("package") == "com.galaxystrike.spacesurvivor"
+          assert manifest.get(attr + "versionName") == os.environ["RELEASE_VERSION"]
+          assert manifest.get(attr + "versionCode") == os.environ["RELEASE_CODE"]
+          assert manifest.find("uses-sdk").get(attr + "targetSdkVersion") == "36"
+          assert application.get(attr + "debuggable") != "true"
+          for name, value in expected.items():
+              assert metadata.get(name) == value, f"Unexpected Play manifest value for {name}"
+          print("Verified production AdMob metadata, privacy URL, disabled checkout and package version")
+          PY
+          sha256sum "$bundle" > "$bundle.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GalaxyStrike-${{ env.RELEASE_VERSION }}-Android
+          path: |
+            build/android/GalaxyStrike-*-debug.apk
+            build/android/GalaxyStrike-*-Play.aab
+            build/android/GalaxyStrike-*-Play.aab.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

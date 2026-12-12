@@ -8,19 +8,20 @@
 
 ## Wiadomość dla testerów
 
-> Proszę o udział w teście Galaxy Strike 1.3.0-rc1. Otwórz [[LINK_DO_DOŁĄCZENIA]] na zaproszonym koncie Google, zaakceptuj udział i zainstaluj grę z Google Play. Zagraj co najmniej dwa razy w różnych dniach. Sprawdź sterowanie jednym palcem, pauzę i jeden lot z bossem. Spróbuj też jednej dostępnej reklamy testowej. W tym wariancie zakupy za pieniądze są wyłączone. Prześlij uwagi do [[KANAŁ_ZGŁOSZEŃ]]. Jeśli uczestniczysz w wymaganym teście zamkniętym, pozostań zapisany do końca podanego okresu.
+> Proszę o udział w teście Galaxy Strike 1.3.1. Otwórz [[LINK_DO_DOŁĄCZENIA]] na zaproszonym koncie Google, zaakceptuj udział i zainstaluj grę z Google Play. Zagraj co najmniej dwa razy w różnych dniach. Sprawdź sterowanie jednym palcem, pauzę i jeden lot z bossem. Spróbuj też jednej dostępnej reklamy testowej. W tym wariancie zakupy za pieniądze są wyłączone. Prześlij uwagi do [[KANAŁ_ZGŁOSZEŃ]]. Jeśli uczestniczysz w wymaganym teście zamkniętym, pozostań zapisany do końca podanego okresu.
 
 ## Scenariusze
 
 | Sytuacja | Co sprawdzić |
 | --- | --- |
 | Instalacja przez Play | Właściwy pakiet i wersja, start bez awarii, ekran gry dostępny bez logowania, zachowanie na ARM64 i telefonie z Androidem 15/16 oraz 16 KB, jeśli dostępny. |
-| Aktualizacja | Przejście z wcześniejszej wersji o tym samym podpisie. Zachowanie rekordów, walut, wyposażenia, statku i praw Helionu. Porównaj dane przed i po. |
+| Aktualizacja | Aktualizacja z produkcyjnej wersji 1.3.0-rc1 (kod 15) przez istniejącą aplikację Play. Zachowanie rekordów, walut, wyposażenia, statku i praw Helionu. Porównaj dane przed i po. |
 | Kampania | Kolejno wszystkie 10 misji. Wszystkie fazy Asteriona, Vesperona i Nadira. Wyniki i gwiazdy zostają po restarcie. |
 | Ekrany i dotyk | Menu, atlas, hangar, warsztat, ekwipunek, sklep, nagrody, wynik, pauza i ustawienia. Jeden palec, wcięcie i gesty systemowe. Przetestuj ekran dłuższy niż 16:9. |
 | Offline | Uruchom tryb samolotowy przed startem i w trakcie misji. Sprawdź zapis, sklep za zdobyte waluty i czytelny brak reklamy. |
 | Powrót do aplikacji | Home i blokada ekranu, wznowienie na pauzie, ponowne uruchomienie, brak utraty zapisanego wyniku. |
 | Testowe Rewarded i UMP | Pięć miejsc. Sukces, przerwanie, przejście do tła przed załadowaniem, brak sieci, odmowa i zmiana prywatności. Wypłata maksymalnie raz. |
+| Interstitial | Powrót z trzeciego zapisanego wyniku do hangaru, odstęp 180 s także od Rewarded, przejście do tła, brak natychmiastowej reklamy po wznowieniu, brak nowej reklamy w trakcie zakupu lub walki. Gdy nie ma reklamy, hangar działa od razu. |
 | Wydajność | Zmierz FPS, P95, PSS, czas przygotowania i zużycie energii podczas bossów na co najmniej dwóch urządzeniach. Użyj podpisanego debug APK dla panelu diagnostycznego. Oddziel wynik od danych Play i Linux. |
 | Billing licencyjny | Na oddzielnym zatwierdzonym wydaniu sprawdź każdy SKU, cenę, pending, odtworzenie, zwrot i odrzucenie podwójnego przyznania. Potwierdź testową metodę płatności przed użyciem. |
 

@@ -79,6 +79,7 @@ func _launch_stage(id: String) -> void:
 	active_sortie.sector_id = stage.sector
 	active_sortie.sector_title = stage.title
 	active_sortie.duration = Campaign.time_limit(stage)
+	active_sortie.tutorial = stage.get("tutorial", false)
 	_flight_id = Crypto.new().generate_random_bytes(16).hex_encode()
 	_result = {}
 	_ad_message = ""

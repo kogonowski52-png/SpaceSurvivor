@@ -30,7 +30,7 @@ The current in-game interface is in Polish.
 
 ## What’s new
 
-Test candidate 1.3.0. Fly 10 missions, face three bosses and tune graphics quality, the 30 FPS cap and battery-saving settings. Real-money purchases are disabled in this build.
+This update adds optional rewarded ads and ads during the return to the hangar. Ad privacy options are available in Settings where required. Your campaign progress and equipment stay in your save.
 
 ## ASO phrases for editorial reference
 

@@ -274,7 +274,7 @@ func apply(action: String, value: String = "") -> Dictionary:
 	return {"ok": true, "message": message, "loot": loot}
 
 
-func credit_mission(result: Dictionary, sector_id: String, flight_id: String = "") -> Dictionary:
+func credit_mission(result: Dictionary, sector_id: String, flight_id: String = "", tutorial := false) -> Dictionary:
 	if _read_only:
 		return _unsaved_result()
 	if flight_id.length() > 64 or (not flight_id.is_empty() and _data.commerce.receipts.has("flight:" + flight_id)):
@@ -315,6 +315,9 @@ func credit_mission(result: Dictionary, sector_id: String, flight_id: String = "
 			"stars": maxi(_count(previous.get("stars", 0)), stars)}
 	if not flight_id.is_empty():
 		candidate.commerce.receipts["flight:" + flight_id] = "flight"
+		if not tutorial:
+			candidate.commerce.ad_missions += 1
+			payout.ad_missions = candidate.commerce.ad_missions
 		candidate.commerce.flight = {"id": flight_id, "doubled": false, "coins": coins,
 			"materials": materials, "crates": crates, "crystals": crystals,
 			"won": won, "boss": won and Campaign.BOSS_NAMES.has(stage) and result.get("boss_defeated", false),
@@ -620,6 +623,7 @@ func _restore_wallet(profile: Dictionary, source: Dictionary) -> void:
 				wallet.receipts[key] = value
 	wallet.bonus_day = _date(source.get("bonus_day"))
 	wallet.materials_day = _date(source.get("materials_day"))
+	wallet.ad_missions = _count(source.get("ad_missions", 0))
 	var effect: Variant = source.get("effect")
 	if effect is String and Offers.EFFECTS.has(effect):
 		wallet.effect = effect

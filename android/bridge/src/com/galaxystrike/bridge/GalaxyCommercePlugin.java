@@ -18,7 +18,7 @@ import java.util.HashSet;
 
 public final class GalaxyCommercePlugin extends GodotPlugin {
     static final String SAMPLE_APP_ID = "ca-app-pub-3940256099942544~3347511713";
-    private RewardedAds ads;
+    private FullscreenAds ads;
     private PlayPurchases billing;
 
     public GalaxyCommercePlugin(Godot godot) {
@@ -47,7 +47,7 @@ public final class GalaxyCommercePlugin extends GodotPlugin {
         Activity activity = getActivity();
         if (activity == null) return;
         activity.runOnUiThread(() -> {
-            if (ads == null) ads = new RewardedAds(activity, this);
+            if (ads == null) ads = new FullscreenAds(activity, this);
             ads.updateConsent();
         });
     }
@@ -55,7 +55,7 @@ public final class GalaxyCommercePlugin extends GodotPlugin {
     @UsedByGodot
     public boolean testAds() {
         Activity activity = getActivity();
-        return activity == null || "test".equals(playMode()) || debuggable(activity)
+        return activity == null || debuggable(activity)
             || SAMPLE_APP_ID.equals(metadata(activity, "com.google.android.gms.ads.APPLICATION_ID"));
     }
 
@@ -68,7 +68,20 @@ public final class GalaxyCommercePlugin extends GodotPlugin {
         }
         activity.runOnUiThread(() -> {
             if (ads == null) adResult(requestId, "unavailable");
-            else ads.show(requestId, placement);
+            else ads.showRewarded(requestId, placement);
+        });
+    }
+
+    @UsedByGodot
+    public void showInterstitial(String requestId) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            adResult(requestId, "unavailable");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (ads == null) adResult(requestId, "unavailable");
+            else ads.showInterstitial(requestId);
         });
     }
 
@@ -180,6 +193,7 @@ public final class GalaxyCommercePlugin extends GodotPlugin {
         }
         activity.runOnUiThread(() -> {
             if (billing == null) billingResult(requestId, "unavailable", "[]");
+            else if (ads != null && ads.busy()) billingResult(requestId, "busy", "[]");
             else billing.buy(requestId, sku, accountId);
         });
     }
@@ -230,6 +244,10 @@ public final class GalaxyCommercePlugin extends GodotPlugin {
 
     void privacyChanged(boolean required, String status) {
         emitSignal("ad_privacy", required, status);
+    }
+
+    boolean billingBusy() {
+        return billing != null && billing.busy();
     }
 
     void adDiagnostic(String requestId, String state) {

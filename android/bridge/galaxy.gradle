@@ -1,16 +1,17 @@
 // Applied to the Godot 4.7.2 Android export template by tools/prepare_android.sh.
 def sampleApp = 'ca-app-pub-3940256099942544~3347511713'
-def admobApp = System.getenv('GALAXY_ADMOB_APP_ID') ?: sampleApp
-def placements = ['bonus', 'double', 'revive', 'boss', 'materials']
-def unitIds = placements.collectEntries { placement ->
-    [(placement): System.getenv('GALAXY_ADMOB_REWARDED_' + placement.toUpperCase(Locale.ROOT)) ?: '']
-}
-if (!(admobApp ==~ /ca-app-pub-[0-9]+~[0-9]+/)) {
-    throw new GradleException('Invalid GALAXY_ADMOB_APP_ID')
-}
-if (!unitIds.values().findAll { it }.every { it ==~ /ca-app-pub-[0-9]+\/[0-9]+/ }) {
-    throw new GradleException('Invalid Rewarded unit ID')
-}
+def sampleRewarded = 'ca-app-pub-3940256099942544/5224354917'
+def sampleInterstitial = 'ca-app-pub-3940256099942544/1033173712'
+def adMode = System.getenv('GALAXY_ADMOB_MODE') ?: 'live'
+def liveAds = [
+    galaxyAdmobAppId: System.getenv('GALAXY_ADMOB_APP_ID') ?: 'ca-app-pub-5988667220268461~9453276503',
+    galaxyRewardedBonus: System.getenv('GALAXY_ADMOB_REWARDED_BONUS') ?: 'ca-app-pub-5988667220268461/9888390772',
+    galaxyRewardedDouble: System.getenv('GALAXY_ADMOB_REWARDED_DOUBLE') ?: 'ca-app-pub-5988667220268461/2584615828',
+    galaxyRewardedRevive: System.getenv('GALAXY_ADMOB_REWARDED_REVIVE') ?: 'ca-app-pub-5988667220268461/9131656964',
+    galaxyInterstitial: System.getenv('GALAXY_ADMOB_INTERSTITIAL') ?: 'ca-app-pub-5988667220268461/9804951096',
+]
+liveAds.galaxyRewardedMaterials = System.getenv('GALAXY_ADMOB_REWARDED_MATERIALS') ?: liveAds.galaxyRewardedBonus
+liveAds.galaxyRewardedBoss = System.getenv('GALAXY_ADMOB_REWARDED_BOSS') ?: liveAds.galaxyRewardedDouble
 def purchaseServer = System.getenv('GALAXY_PURCHASE_SERVER') ?: ''
 def playMode = System.getenv('GALAXY_PLAY_MODE') ?: 'test'
 def licenseCheckout = System.getenv('GALAXY_ENABLE_LICENSE_CHECKOUT') == '1'
@@ -31,9 +32,6 @@ def privacyPolicy = System.getenv('GALAXY_PRIVACY_POLICY_URL') ?: ''
 if (privacyPolicy && !(privacyPolicy ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~\/-]+)?/)) {
     throw new GradleException('GALAXY_PRIVACY_POLICY_URL must be an HTTPS page URL')
 }
-if (!privacyPolicy && (playMode == 'live' || admobApp != sampleApp)) {
-    throw new GradleException('Configure the public privacy policy URL for a live integration')
-}
 def umpTestDevice = System.getenv('GALAXY_UMP_DEBUG_DEVICE') ?: ''
 def umpGeography = System.getenv('GALAXY_UMP_DEBUG_GEOGRAPHY') ?: ''
 if ((umpTestDevice || umpGeography) && (!(umpTestDevice ==~ /[A-Fa-f0-9]{32}/)
@@ -45,12 +43,13 @@ android {
     sourceSets.main.java.srcDir(rootProject.file('../bridge/src'))
     defaultConfig {
         manifestPlaceholders.putAll([
-            galaxyAdmobAppId: admobApp,
-            galaxyRewardedBonus: unitIds.bonus,
-            galaxyRewardedDouble: unitIds.double,
-            galaxyRewardedRevive: unitIds.revive,
-            galaxyRewardedBoss: unitIds.boss,
-            galaxyRewardedMaterials: unitIds.materials,
+            galaxyAdmobAppId: sampleApp,
+            galaxyInterstitial: sampleInterstitial,
+            galaxyRewardedBonus: sampleRewarded,
+            galaxyRewardedDouble: sampleRewarded,
+            galaxyRewardedRevive: sampleRewarded,
+            galaxyRewardedBoss: sampleRewarded,
+            galaxyRewardedMaterials: sampleRewarded,
             galaxyPurchaseServer: purchaseServer,
             galaxyPlayMode: playMode,
             galaxyLicenseCheckout: licenseCheckout ? 'enabled' : 'disabled',
@@ -70,7 +69,40 @@ android {
                 galaxyUmpGeography: umpGeography,
             ])
         }
+        release {
+            if (adMode == 'live') {
+                manifestPlaceholders.putAll(liveAds + [galaxyLicenseCheckout: 'disabled', galaxyDraftCatalog: 'disabled'])
+            }
+        }
     }
+}
+
+def validateGalaxyRelease = tasks.register('validateGalaxyRelease') {
+    doLast {
+        if (!(adMode in ['test', 'live'])) {
+            throw new GradleException('GALAXY_ADMOB_MODE must be test or live')
+        }
+        if (adMode == 'live') {
+            if (!privacyPolicy) {
+                throw new GradleException('Set GALAXY_PRIVACY_POLICY_URL to the published HTTPS privacy policy')
+            }
+            def app = liveAds.galaxyAdmobAppId
+            if (!(app ==~ /ca-app-pub-[0-9]+~[0-9]+/) || app.startsWith('ca-app-pub-3940256099942544~')) {
+                throw new GradleException('Invalid production GALAXY_ADMOB_APP_ID')
+            }
+            def publisher = app.split('~', 2)[0]
+            def units = liveAds.findAll { key, value -> key != 'galaxyAdmobAppId' }.values()
+            def primary = ['galaxyRewardedBonus', 'galaxyRewardedDouble', 'galaxyRewardedRevive', 'galaxyInterstitial']
+            if (!units.every { it ==~ /ca-app-pub-[0-9]+\/[0-9]+/ && it.startsWith(publisher + '/') }
+                    || primary.collect { liveAds[it] }.toSet().size() != primary.size()
+                    || liveAds.galaxyInterstitial in [liveAds.galaxyRewardedMaterials, liveAds.galaxyRewardedBoss]) {
+                throw new GradleException('Configure distinct primary ad units for the production AdMob publisher')
+            }
+        }
+    }
+}
+tasks.matching { it.name ==~ /pre.*ReleaseBuild/ }.configureEach {
+    dependsOn(validateGalaxyRelease)
 }
 
 dependencies {

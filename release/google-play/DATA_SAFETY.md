@@ -1,8 +1,8 @@
 # Data safety · Galaxy Strike
 
-Materiał do wypełnienia i zatwierdzenia przez operatora. Formularz w Play Console opisuje rzeczywiste wydania dostępne w Google Play. Zestaw poniżej uwzględnia testy wewnętrzne, zamknięte oraz zmianę zakresu przy przyszłym włączeniu portfela i reklam.
+Materiał do wypełnienia i zatwierdzenia przez operatora. Formularz w Play Console opisuje rzeczywiste wydania dostępne w Google Play. Zestaw poniżej uwzględnia testy wewnętrzne, zamknięte oraz produkcję z reklamami oraz możliwe rozszerzenie zakresu przy włączeniu portfela.
 
-**Wariant A** korzysta z Google Mobile Ads 25.5.0 i UMP 4.0.0. Billing 9.1.0 jest w pakiecie, a klient nie otwiera płatności i nie uruchamia katalogu płatnych produktów. APK i niesygnowany AAB mają pusty adres portfela. Jeśli właściciel ustawi serwer tylko do synchronizacji praw, dodaj wskazane niżej dane portfela.
+**Wariant play w 1.3.1** korzysta z Google Mobile Ads 25.5.0 i UMP 4.0.0 dla Rewarded i Interstitial. Billing 9.1.0 jest w pakiecie, a klient nie otwiera płatności i nie uruchamia katalogu płatnych produktów. APK i niesygnowany AAB mają pusty adres portfela. Jeśli właściciel ustawi serwer tylko do synchronizacji praw, dodaj wskazane niżej dane portfela.
 
 **Wariant licencyjny** ma osobny portfel testowy i produkty Google Play po konfiguracji. Przyszły wariant płatny wymaga ponownego zatwierdzenia deklaracji zgodnie z faktycznie uruchomioną usługą.
 

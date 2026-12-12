@@ -10,6 +10,14 @@ func show_rewarded(request_id: String, _placement: String) -> void:
 	answered.emit(request_id, "unavailable")
 
 
+func supports_interstitial() -> bool:
+	return false
+
+
+func show_interstitial(request_id: String) -> void:
+	answered.emit(request_id, "unavailable")
+
+
 func is_test() -> bool:
 	return false
 

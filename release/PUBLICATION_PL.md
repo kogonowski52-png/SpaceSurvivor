@@ -1,5 +1,7 @@
 # Publikacja Galaxy Strike w Google Play Console
 
+Poniższy opis dotyczy pierwszego wydania. Aktualizacja istniejącej aplikacji do wersji 1.3.1 ma osobną instrukcję. [Aktualizacja 1.3.1](../JAK_OPUBLIKOWAC_GALAXY_STRIKE_GOOGLE_PLAY.md)
+
 Kandydat testowy ma wersję **0.7.0**, kod wersji **8**, pakiet **`com.galaxystrike.spacesurvivor`**, target SDK **36** i min SDK **24**. Przy wgrywaniu kolejnego pliku wybierz kod wyższy od każdego dotychczas użytego w Play Console. Ścieżka dla bieżącego stanu prowadzi od instalacji APK debug na telefonach do testu wewnętrznego, a potem do testu zamkniętego. [Raport 0.7.0](../VERSION_0_7_0.md)
 
 ## 1. Konto, testerzy i dostęp do produkcji
