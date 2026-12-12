@@ -30,6 +30,11 @@ jobs:
         with:
           packages: platforms;android-36 build-tools;36.1.0 platform-tools
       - uses: gradle/actions/setup-gradle@v4
+      - name: Install ripgrep for release validation
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
       - name: Install checked Godot tools
         shell: bash
         run: |
