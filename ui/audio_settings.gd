@@ -6,6 +6,7 @@ signal effects_sample_requested
 signal confirmed(values: Vector3, graphics: Dictionary)
 signal cancelled
 signal privacy_requested
+signal test_crash_report_requested
 signal diagnostics_changed(enabled: bool)
 signal diagnostics_export_requested
 
@@ -23,6 +24,7 @@ var privacy_policy_url := ""
 var diagnostics_available := false
 var diagnostics_enabled := false
 var telemetry_available := false
+var test_crash_report_available := false
 var analytics_allowed := false
 var crashes_allowed := false
 var _diagnostics_button: Button
@@ -150,6 +152,13 @@ func _privacy_page(page: VBoxContainer) -> void:
 	crashes.button_pressed = crashes_allowed
 	crashes.toggled.connect(func(enabled: bool) -> void: crashes_allowed = enabled)
 	page.add_child(crashes)
+	if test_crash_report_available:
+		_button(page, "CrashlyticsTestReport", "WYŚLIJ TESTOWY RAPORT", false, test_crash_report_requested.emit)
+
+
+func show_test_crash_report(queued: bool) -> void:
+	_feedback.text = "Raport testowy dodany do kolejki. Uruchom grę ponownie i sprawdź Crashlytics." if queued else "Zapisz zgodę na raporty awarii i ponownie otwórz ustawienia."
+	_feedback.show()
 
 
 func _graphics_page(page: VBoxContainer) -> void:

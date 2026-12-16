@@ -659,6 +659,8 @@ func _open_settings() -> void:
 	if _settings.telemetry_available:
 		_settings.analytics_allowed = _telemetry_bridge.analyticsConsent()
 		_settings.crashes_allowed = _telemetry_bridge.crashReportsConsent()
+		_settings.test_crash_report_available = OS.is_debug_build() and _telemetry_bridge.has_method("recordTestCrashReport")
+		_settings.test_crash_report_requested.connect(_record_test_crash_report)
 	_settings.diagnostics_available = _diagnostics_available()
 	_settings.diagnostics_enabled = is_instance_valid(_debug_metrics)
 	_settings.diagnostic_summary = diagnostics.status()
@@ -670,6 +672,11 @@ func _open_settings() -> void:
 	_settings.confirmed.connect(_confirm_settings)
 	_settings.cancelled.connect(_cancel_settings)
 	ui.get_parent().add_child(_settings)
+
+
+func _record_test_crash_report() -> void:
+	if _telemetry_bridge != null and is_instance_valid(_settings):
+		_settings.show_test_crash_report(_telemetry_bridge.recordTestCrashReport())
 
 
 func _set_debug_metrics(enabled: bool) -> void:

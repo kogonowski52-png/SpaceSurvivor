@@ -10,7 +10,7 @@
 | Karnet, koło, darmowe nagrody | Przeszły testy 30 poziomów obu torów, blokady Premium, ponowienia wypłaty, przypisania wszystkich 100 losów do opublikowanych szans i limitów po restarcie i zmianie dnia. |
 | Natywny wygląd | Siedem zrzutów z uruchomionej gry w 540 × 960. Zakupy i reklamy używają oznaczonego symulatora. |
 | Załadunek i wydajność | Pomiar headless na instancji Cloud. Mediana 9000 zapytań kolizji z 62 przeciwnikami wyniosła ok. 116 ms. Wynik nie mierzy płynności telefonu. |
-| Firebase i Crashlytics | Syntetyczny plik konfiguracji posłużył do przejścia zadań Gradle generujących zasoby Google Services i identyfikator Crashlytics. |
+| Firebase i Crashlytics | APK debug z dostarczonym plikiem przeszedł kontrolę podpisu, dopasowania klienta Androida, zasobów projektu Firebase, rejestracji Analytics i Crashlytics oraz domyślnych ustawień zgody. Rzeczywisty odbiór zdarzeń i raportów wymaga testu z urządzenia. |
 
 ## Symulacja ekonomii
 

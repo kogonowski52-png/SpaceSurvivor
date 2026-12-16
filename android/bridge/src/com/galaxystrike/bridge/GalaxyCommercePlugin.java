@@ -98,6 +98,12 @@ public final class GalaxyCommercePlugin extends GodotPlugin {
     }
 
     @UsedByGodot
+    public boolean recordTestCrashReport() {
+        Activity activity = getActivity();
+        return activity != null && debuggable(activity) && GalaxyTelemetry.recordTestReport(activity);
+    }
+
+    @UsedByGodot
     public void telemetryEvent(String name, String parameters) {
         Activity activity = getActivity();
         if (activity != null) GalaxyTelemetry.log(activity, name, parameters);

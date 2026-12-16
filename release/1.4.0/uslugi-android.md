@@ -25,15 +25,37 @@ W AdMob otwórz aplikację Android powiązaną z `com.galaxystrike.spacesurvivor
 
 1. W Firebase Console otwórz dotychczasowy projekt aplikacji. Jeśli aplikacja nie ma projektu, wybierz **Utwórz projekt**, włącz Google Analytics i podłącz właściwą usługę GA4. W istniejącym projekcie powiązanie sprawdzisz przez **Ustawienia projektu → Integracje → Google Analytics**. Dla kompilacji testowych warto użyć osobnego projektu Firebase.
 2. W **Ustawienia projektu → Ogólne → Twoje aplikacje** wybierz Android i zarejestruj dokładnie `com.galaxystrike.spacesurvivor`. Jeżeli aplikacja o tym pakiecie już istnieje, wybierz ją. Pobierz jej plik `google-services.json`.
-3. Przechowuj plik poza repozytorium i wskaż go przez `GALAXY_FIREBASE_CONFIG=/pełna/ścieżka/google-services.json` przed lokalnym eksportem. Dla podpisywanego wydania CI dodaj zawartość pliku zakodowaną jako jednowierszowe Base64 do sekretu `FIREBASE_ANDROID_CONFIG_B64` w środowisku repozytorium `google-play`. Gradle generuje zasoby dla właściwego package name i identyfikator Crashlytics. Wersja QA bez konfiguracji Firebase może działać bez tych usług.
+3. Przechowuj plik poza repozytorium. Do prywatnego eksportu debug użyj `GALAXY_FIREBASE_CONFIG=/pełna/ścieżka/google-services.json bash tools/build_android_rc.sh debug build/android/GalaxyStrike-1.4.0-Firebase-QA.apk`. Gradle kompiluje zasoby klienta Firebase i dodaje identyfikator Crashlytics. Surowy JSON pozostaje poza paczką.
 4. W AdMob otwórz **Aplikacje → Galaxy Strike → Ustawienia aplikacji → Połącz z Firebase**. W GA4 sprawdź właściwy strumień aplikacji w **Administracja → Zbieranie i modyfikowanie danych → Strumienie danych**. Połącz także Google Play z usługą GA4 w integracjach produktowych, o ile konto ma do tego uprawnienia. Identyfikator `G-…` nie jest wymagany w kodzie Androida.
-5. Zainstaluj kompilację z konfiguracją testową. W grze wybierz **Ustawienia → Prywatność → Statystyki gry i zakupów**, zapisz ustawienia i włącz DebugView przez `adb shell setprop debug.firebase.analytics.app com.galaxystrike.spacesurvivor`. Otwórz **Firebase → Analytics → DebugView** albo **GA4 → Administracja → DebugView**. Uruchom i zakończ lot, odwiedź sklep, przewiń ofertę, anuluj zakup licencyjny i ukończ reklamę testową.
-6. Sprawdź `gs_level_start`, `gs_level_complete`, `gs_level_fail`, `gs_store_open`, `gs_offer_view`, `gs_purchase_start`, `gs_purchase_result`, `gs_ad_shown` i `gs_rewarded_complete`. W raportach skonfiguruj wymiary zdarzeń potrzebne do filtrowania, np. `mode`, `ship`, `level`, `placement`, `offer` i `state`. Wyłącz debugowanie poleceniem `adb shell setprop debug.firebase.analytics.app .none.`.
+5. W zarejestrowanym projekcie otwórz **Ustawienia projektu → Integracje → Google Analytics** i sprawdź nazwę połączonej usługi GA4. W tej usłudze otwórz **Administracja → Zbieranie i modyfikowanie danych → Strumienie danych** i sprawdź, czy jest strumień Androida dla `com.galaxystrike.spacesurvivor`. Jeśli projekt nie ma powiązania, połącz go z wybraną usługą GA4 w integracji Firebase.
+6. Zainstaluj APK z Firebase na telefonie lub emulatorze z ADB. Użyj urządzenia testowego lub instalacji o zgodnym podpisie debug. Włącz DebugView przed uruchomieniem gry.
+
+   ```sh
+   adb devices
+   adb install -r GalaxyStrike-1.4.0-Firebase-QA.apk
+   adb shell setprop debug.firebase.analytics.app com.galaxystrike.spacesurvivor
+   adb shell am force-stop com.galaxystrike.spacesurvivor
+   ```
+
+   Uruchom grę i wybierz **Ustawienia → Prywatność → Statystyki gry i zakupów → Zapisz**. Otwórz sklep, przewiń ofertę, a potem rozpocznij i zakończ lot. W **GA4 → Administracja → Wyświetlanie danych → DebugView** wybierz urządzenie. Oczekuj `gs_store_open`, `gs_offer_view`, `gs_level_start` oraz `gs_level_complete` albo `gs_level_fail`. Otwórz zdarzenie, by sprawdzić jego parametry, np. `mode`, `ship`, `level` lub `offer`. Dodatkowe zdarzenia reklamowe i zakupowe pojawią się po wykonaniu odpowiadających im akcji w odpowiedniej kompilacji.
+
+   Po teście wyłącz tryb poleceniem `adb shell setprop debug.firebase.analytics.app .none.`. Zdarzenia z DebugView służą do kontroli odbioru i są wykluczane z raportów zbiorczych Analytics.
 7. Aktywnych graczy sprawdzaj w **GA4 → Raporty → Czas rzeczywisty**. Instalacje w raportach pozyskania korzystają z automatycznego `first_open`, a raporty zaangażowania i eksploracje pokazują sesje, DAU, WAU, MAU i kohorty retencji D1/D7/D30. Wersja aplikacji trafia do raportów z automatycznych wymiarów Firebase. Dane dotyczą graczy, którzy włączyli statystyki. DebugView pokazuje zdarzenia testowe, a raporty zbiorcze mogą pojawić się z opóźnieniem.
 8. W **GA4 → Raporty → Zarabianie** sprawdzaj przychód z reklam i zakupów po powiązaniu kont. `gs_ad_shown` mierzy umiejscowienie, a `gs_purchase_result` wynik weryfikacji. Integracja AdMob zbiera przychód z automatycznego `ad_impression`, dlatego kod nie wysyła drugiego zdarzenia przychodu z `onPaidEvent`. Przychód z zakupów korzysta z automatycznego `in_app_purchase` z integracji Google Play. Sprawdź oba źródła na koncie właściciela przed użyciem raportów do rozliczeń.
-9. Włącz **Raporty awarii** w tych samych ustawieniach gry, otwórz **Firebase → Crashlytics** i zweryfikuj raport awarii na wewnętrznej kompilacji testowej. Uruchom aplikację ponownie po awarii. SDK obsługuje także awarie natywne. Do symbolikacji Godota użyj zgodnych symboli debug dla dokładnie użytej wersji silnika i ABI, jeżeli są dostępne, oraz opublikuj je do właściwego projektu Crashlytics.
+9. W APK debug włącz i zapisz **Raporty awarii**, ponownie otwórz **Ustawienia → Prywatność** i wybierz **Wyślij testowy raport**. To kolejkuje raport niefatalny bez zamykania gry. Uruchom grę ponownie i w **Firebase → Crashlytics** sprawdź raport `Galaxy Strike QA: Crashlytics test report` oraz wersję aplikacji 1.4.0. SDK obsługuje także awarie natywne. Do symbolikacji Godota użyj zgodnych symboli debug dla dokładnie użytej wersji silnika i ABI, jeżeli są dostępne, oraz opublikuj je do właściwego projektu Crashlytics.
 
 Statystyki i raporty awarii mają osobne zgody i są domyślnie wyłączone. Zgoda na Analytics nie włącza personalizacji reklam. UMP obsługuje własną zgodę reklamową. Przed produkcją zaktualizuj publiczną politykę prywatności i formularz Google Play Data Safety zgodnie z rzeczywistym użyciem SDK, odbiorcami danych i konfigurowaną retencją. [DebugView](https://firebase.google.com/docs/analytics/debugview) · [Crashlytics NDK](https://firebase.google.com/docs/crashlytics/ndk-reports) · [Data Safety](https://support.google.com/googleplay/android-developer/answer/10787469)
+
+## Plik Firebase w GitHub Actions
+
+W repozytorium otwórz **Settings → Environments → google-play → Environment secrets**. Zapisz jednowierszową zawartość pliku w Base64 pod nazwą `FIREBASE_ANDROID_CONFIG_B64`. Zalogowane konto z uprawnieniami może zapisać ten sekret przez GitHub CLI bez wypisywania wartości do terminala.
+
+```sh
+base64 < "/pełna/ścieżka/google-services.json" | tr -d '\r\n' |
+  gh secret set FIREBASE_ANDROID_CONFIG_B64 --env google-play --repo kogonowski52-png/SpaceSurvivor
+```
+
+Gdy aktualizacja workflow znajdzie się w `main`, w **Actions → Android Play update → Run workflow** włącz `firebase_qa_only`. Zadanie zbuduje APK z konfiguracją przekazaną przez sekret, sprawdzi podpis, zasoby Firebase, integrację Crashlytics i domyślne opt-in, a następnie usunie pliki tymczasowe. Ten tryb działa bez klucza przesyłania, bez podawania kodu Play i bez udostępniania skonfigurowanego APK jako publicznego artefaktu. Tryb podpisywania Play wymaga tego samego sekretu Firebase oraz potwierdzenia kodu i klucza przesyłania.
 
 ## Zakupy licencyjne i wydanie
 

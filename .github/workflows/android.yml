@@ -3,10 +3,14 @@ name: Android Play update
 on:
   workflow_dispatch:
     inputs:
+      firebase_qa_only:
+        description: Verify the configured Firebase APK without Play signing or artifact upload
+        type: boolean
+        default: false
       highest_play_version_code:
-        description: Highest versionCode verified in Play Console across every track
-        required: true
+        description: Highest versionCode verified across every Play track, required for Play signing
         type: number
+        required: false
 
 permissions:
   contents: read
@@ -30,6 +34,8 @@ jobs:
         with:
           packages: platforms;android-36 build-tools;36.1.0 platform-tools
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
       - name: Install ripgrep for release validation
         shell: bash
         run: |
@@ -60,10 +66,30 @@ jobs:
             printf 'XDG_DATA_HOME=%s\n' "$data_dir"
             printf 'BUNDLETOOL_JAR=%s/bundletool.jar\n' "$RUNNER_TEMP"
           } >> "$GITHUB_ENV"
-      - name: Check release base and version
+      - name: Verify configured Firebase APK
+        if: inputs.firebase_qa_only
         shell: bash
         env:
-          HIGHEST_PLAY_CODE: ${{ inputs.highest_play_version_code || vars.GALAXY_PLAY_HIGHEST_VERSION_CODE }}
+          FIREBASE_ANDROID_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_CONFIG_B64 }}
+        run: |
+          set -euo pipefail
+          : "${FIREBASE_ANDROID_CONFIG_B64:?Add the Firebase configuration secret in the google-play environment}"
+          umask 077
+          qa_dir="$(mktemp -d "$RUNNER_TEMP/galaxy-firebase.XXXXXX")"
+          trap 'rm -rf -- "$qa_dir"; rm -f -- android/build/google-services.json android/build/.galaxy-firebase-generated' EXIT
+          export GALAXY_FIREBASE_CONFIG="$qa_dir/google-services.json"
+          printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > "$GALAXY_FIREBASE_CONFIG"
+          unset FIREBASE_ANDROID_CONFIG_B64
+          apk="$qa_dir/galaxy-firebase-qa.apk"
+          bash tools/build_android_rc.sh debug "$apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"
+          python3 tools/verify_firebase_apk.py --aapt2 "$ANDROID_HOME/build-tools/36.1.0/aapt2" \
+            --config "$GALAXY_FIREBASE_CONFIG" --apk "$apk"
+      - name: Check release base and version
+        if: ${{ !inputs.firebase_qa_only }}
+        shell: bash
+        env:
+          HIGHEST_PLAY_CODE: ${{ inputs.highest_play_version_code }}
         run: |
           set -euo pipefail
           git merge-base --is-ancestor 5281263fcfea3a08415ee894b6b8c6d7b6f8260f HEAD
@@ -74,6 +100,7 @@ jobs:
           (( code >= 16 && code > HIGHEST_PLAY_CODE ))
           printf 'RELEASE_VERSION=%s\nRELEASE_CODE=%s\n' "$version" "$code" >> "$GITHUB_ENV"
       - name: Build and verify debug APK with Google test ads
+        if: ${{ !inputs.firebase_qa_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -86,6 +113,7 @@ jobs:
           rg -Fq 'ca-app-pub-3940256099942544/1033173712' "$RUNNER_TEMP/debug-manifest.txt"
           if rg -Fq 'ca-app-pub-5988667220268461' "$RUNNER_TEMP/debug-manifest.txt"; then exit 1; fi
       - name: Build and verify production AAB
+        if: ${{ !inputs.firebase_qa_only }}
         shell: bash
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -113,6 +141,7 @@ jobs:
           set -euo pipefail
           : "${UPLOAD_KEYSTORE_BASE64:?Configure the existing Play upload key in the google-play environment}"
           : "${ANDROID_KEY_PASSWORD:?Configure the existing key entry password in the google-play environment}"
+          : "${FIREBASE_ANDROID_CONFIG_B64:?Add the Firebase configuration secret in the google-play environment}"
           : "${GALAXY_PLAY_UPLOAD_CERT_SHA256:?Configure the upload certificate fingerprint from Play Console}"
           : "${GALAXY_PRIVACY_POLICY_URL:?Configure the existing public HTTPS privacy policy}"
           curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 "$GALAXY_PRIVACY_POLICY_URL" -o /dev/null
@@ -120,12 +149,10 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$(mktemp "$RUNNER_TEMP/galaxy-upload.XXXXXX.p12")"
           trap 'rm -f -- "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" "${GALAXY_FIREBASE_CONFIG:-}" android/build/google-services.json android/build/.galaxy-firebase-generated' EXIT
-          if [[ -n "${FIREBASE_ANDROID_CONFIG_B64:-}" ]]; then
-            export GALAXY_FIREBASE_CONFIG
-            GALAXY_FIREBASE_CONFIG="$(mktemp "$RUNNER_TEMP/galaxy-firebase.XXXXXX.json")"
-            printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > "$GALAXY_FIREBASE_CONFIG"
-            unset FIREBASE_ANDROID_CONFIG_B64
-          fi
+          export GALAXY_FIREBASE_CONFIG
+          GALAXY_FIREBASE_CONFIG="$(mktemp "$RUNNER_TEMP/galaxy-firebase.XXXXXX.json")"
+          printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > "$GALAXY_FIREBASE_CONFIG"
+          unset FIREBASE_ANDROID_CONFIG_B64
           printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
           unset UPLOAD_KEYSTORE_BASE64
           bundle="build/android/GalaxyStrike-$RELEASE_VERSION-Play.aab"
@@ -169,6 +196,7 @@ jobs:
           PY
           sha256sum "$bundle" > "$bundle.sha256"
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.firebase_qa_only }}
         with:
           name: GalaxyStrike-${{ env.RELEASE_VERSION }}-Android
           path: |

@@ -62,6 +62,13 @@ final class GalaxyTelemetry {
         if (!crashes) crashlytics.deleteUnsentReports();
     }
 
+    static boolean recordTestReport(Context context) {
+        if (!available(context) || !crashReportsEnabled(context)) return false;
+        FirebaseCrashlytics.getInstance().recordException(
+            new IllegalStateException("Galaxy Strike QA: Crashlytics test report"));
+        return true;
+    }
+
     static void log(Context context, String name, String parameters) {
         if (!ALLOWED_EVENTS.contains(name) || parameters == null || parameters.length() > 4096
                 || !available(context) || !analyticsEnabled(context)) return;
