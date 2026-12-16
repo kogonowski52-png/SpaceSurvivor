@@ -20,7 +20,7 @@ func _menu_data() -> Dictionary:
 	var completed := 0
 	for record: Dictionary in progression.snapshot().profile.campaign.values():
 		completed += int(record.get("cleared", false))
-	return {"campaign_mode": true, "sector_title": "Próg Helionu", "route_progress": "%d / %d" % [completed, Campaign.ROUTE.size()]}
+	return {"campaign_mode": true, "vip": progression.vip_active(), "sector_title": "Próg Helionu", "route_progress": "%d / %d" % [completed, Campaign.ROUTE.size()]}
 
 
 func _hangar_data() -> Dictionary:
@@ -51,6 +51,8 @@ func _toggle_pause() -> void:
 func _open_campaign() -> void:
 	if ads.busy() or phase not in ["menu", "hangar", "result"]:
 		return
+	if _wait_for_interstitial(_open_campaign):
+		return
 	var reveal := Campaign.next(selected_stage) if phase == "result" and _result.get("first_clear", false) else ""
 	_discard_arena()
 	phase = "campaign"
@@ -69,7 +71,7 @@ func _start_mission() -> void:
 func _launch_stage(id: String) -> void:
 	if ads.busy() or phase not in ["campaign", "pause", "result"]:
 		return
-	if not Campaign.access(progression.snapshot().profile.campaign, id):
+	if not Campaign.access(progression.snapshot().profile.campaign, id) or _wait_for_interstitial(_launch_stage.bind(id)):
 		return
 	var started := Time.get_ticks_usec()
 	_discard_arena()

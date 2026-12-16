@@ -143,3 +143,7 @@ func _on_catalog(payload: String) -> void:
 
 func _on_inventory() -> void:
 	inventory_changed.emit()
+
+
+func claim_vip_daily() -> Dictionary:
+	return await _verifier.send("vip-daily")

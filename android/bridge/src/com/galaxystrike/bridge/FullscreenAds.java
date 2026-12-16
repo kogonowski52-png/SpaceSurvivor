@@ -45,6 +45,11 @@ final class FullscreenAds {
     private boolean consentFormPending;
     private InterstitialAd interstitial;
     private boolean loadingInterstitial;
+    private RewardedAd warmedRewarded;
+    private String warmedUnit = "";
+    private long warmedAt;
+    private boolean warmingRewarded;
+    private int rewardGeneration;
     private int loadGeneration;
     private long loadedAt;
     private long retryAt;
@@ -62,6 +67,7 @@ final class FullscreenAds {
                 || SystemClock.elapsedRealtime() < nextConsentRetry) return;
         updatingConsent = true;
         invalidateInterstitial();
+        invalidateRewarded();
         bridge.adDiagnostic("", "consent_check");
         consent.requestConsentInfoUpdate(activity, consentParameters(), () -> {
             if (destroyed) return;
@@ -111,6 +117,7 @@ final class FullscreenAds {
         if (destroyed || !foreground || busy() || !privacyRequired() || bridge.billingBusy()) return;
         updatingConsent = true;
         invalidateInterstitial();
+        invalidateRewarded();
         bridge.adDiagnostic("", "privacy_open");
         UserMessagingPlatform.showPrivacyOptionsForm(activity,
             error -> consentComplete(error == null ? "privacy_saved" : "privacy_error"));
@@ -148,6 +155,7 @@ final class FullscreenAds {
             activeRequest = "";
             activeUnit = "";
             invalidateInterstitial();
+            invalidateRewarded();
             ui.removeCallbacksAndMessages(null);
         });
     }
@@ -175,13 +183,6 @@ final class FullscreenAds {
     }
 
     void showRewarded(String requestId, String placement) {
-        switch (placement) {
-            case "double", "revive", "bonus", "boss", "materials" -> {}
-            default -> {
-                bridge.adResult(requestId, "unavailable");
-                return;
-            }
-        }
         if (!activeRequest.isEmpty() || bridge.billingBusy()) {
             bridge.adResult(requestId, "busy");
             return;
@@ -195,8 +196,7 @@ final class FullscreenAds {
             bridge.adResult(requestId, "consent");
             return;
         }
-        String unit = bridge.testAds() ? SAMPLE_REWARDED
-            : GalaxyCommercePlugin.metadata(activity, "com.galaxystrike.rewarded_" + placement);
+        String unit = rewardedUnit(placement);
         if (unit.isEmpty()) {
             bridge.adResult(requestId, "unavailable");
             return;
@@ -208,6 +208,51 @@ final class FullscreenAds {
         }, LOAD_TIMEOUT_MS);
         if (initialized) load(requestId, unit);
         else initializeAds();
+    }
+
+    private String rewardedUnit(String placement) {
+        return switch (placement) {
+            case "double", "revive", "bonus", "boss", "materials", "crystals", "crate", "wheel",
+                    "challenge", "daily_double", "weekly_bonus" -> bridge.testAds() ? SAMPLE_REWARDED
+                : GalaxyCommercePlugin.metadata(activity, "com.galaxystrike.rewarded_" + placement);
+            default -> "";
+        };
+    }
+
+    void warmRewarded(String placement) {
+        String unit = rewardedUnit(placement);
+        if (!initialized || !canPresent() || busy() || unit.isEmpty() || warmingRewarded
+                || (warmedRewarded != null && unit.equals(warmedUnit)
+                    && SystemClock.elapsedRealtime() - warmedAt < CACHE_LIFETIME_MS)) return;
+        invalidateRewarded();
+        warmingRewarded = true;
+        int generation = rewardGeneration;
+        ui.postDelayed(() -> {
+            if (generation == rewardGeneration && warmingRewarded) invalidateRewarded();
+        }, LOAD_TIMEOUT_MS);
+        RewardedAd.load(activity, unit, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+            @Override
+            public void onAdLoaded(RewardedAd ad) {
+                if (generation != rewardGeneration) return;
+                warmingRewarded = false;
+                if (!foreground || !canRequestAds()) return;
+                warmedRewarded = ad;
+                warmedUnit = unit;
+                warmedAt = SystemClock.elapsedRealtime();
+            }
+
+            @Override
+            public void onAdFailedToLoad(LoadAdError error) {
+                if (generation == rewardGeneration) warmingRewarded = false;
+            }
+        });
+    }
+
+    private void invalidateRewarded() {
+        ++rewardGeneration;
+        warmingRewarded = false;
+        warmedRewarded = null;
+        warmedUnit = "";
     }
 
     private void initializeAds() {
@@ -231,6 +276,14 @@ final class FullscreenAds {
         if (!id.equals(activeRequest)) return;
         if (!canPresent()) {
             finish(id, !foreground ? "background" : "unavailable");
+            return;
+        }
+        if (warmedRewarded != null && unit.equals(warmedUnit)
+                && SystemClock.elapsedRealtime() - warmedAt < CACHE_LIFETIME_MS) {
+            RewardedAd ad = warmedRewarded;
+            invalidateRewarded();
+            bridge.adDiagnostic(id, "ready");
+            display(id, ad);
             return;
         }
         bridge.adDiagnostic(id, "loading");

@@ -33,6 +33,20 @@ func uses_sample_ads() -> bool:
 	return _bridge != null and _bridge.testAds()
 
 
+func policy() -> Vector2i:
+	if _bridge == null or not _bridge.has_method("adPolicy"):
+		return Vector2i(2, 180)
+	var data: PackedStringArray = str(_bridge.adPolicy()).split(":")
+	if data.size() < 2:
+		return Vector2i(2, 180)
+	return Vector2i(3 if data[0] == "3" else 2, 120 if data[1] == "120" else 180)
+
+
+func preload_rewarded(placement: String) -> void:
+	if _bridge != null and _bridge.has_method("preloadRewarded"):
+		_bridge.preloadRewarded(placement)
+
+
 func show_privacy() -> void:
 	if _bridge != null:
 		_bridge.showAdPrivacy()

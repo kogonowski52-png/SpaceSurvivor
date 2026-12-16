@@ -6,6 +6,8 @@ signal offer_viewed(id: String)
 
 const Palette := preload("res://ui/palette.gd")
 const SafeLayout := preload("res://ui/safe_layout.gd")
+const RewardWheel := preload("res://ui/reward_wheel.gd")
+const Operations := preload("res://data/store/operations.gd")
 const Offers := preload("res://data/store/commerce_catalog.gd")
 const Visual := preload("res://ui/store_art.gd")
 const Fleet := preload("res://data/progression_catalog.gd")
@@ -27,6 +29,7 @@ var current_tab := "featured"
 var _data: Dictionary
 var _options_open := false
 var _account_open := false
+var _pass_page := 0
 var _heading := FontVariation.new()
 var _coins: Label
 var _crystals: Label
@@ -77,14 +80,14 @@ func _ready() -> void:
 	var notice := _panel(shell, Palette.AMBER, 9)
 	_platform_notice = _label(notice, "", 16, Palette.AMBER)
 	var tabs := GridContainer.new()
-	tabs.columns = 3
+	tabs.columns = 5
 	tabs.add_theme_constant_override("h_separation", 7)
 	tabs.add_theme_constant_override("v_separation", 6)
 	shell.add_child(tabs)
 	for id: String in Offers.TABS:
-		var button := _button(tabs, "StoreTab_" + id, Offers.TABS[id], _switch_tab.bind(id), Palette.CYAN)
+		var button := _button(tabs, "StoreTab_" + ("gear" if id == "ships" else id), Offers.TABS[id], _switch_tab.bind(id), Palette.CYAN)
 		button.custom_minimum_size.y = 48
-		button.add_theme_font_size_override("font_size", 15)
+		button.add_theme_font_size_override("font_size", 13)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_tabs[id] = button
 	var status_body := _panel(shell, Palette.CYAN, 10)
@@ -108,6 +111,8 @@ func refresh(data: Dictionary, reset_scroll: bool = false) -> void:
 	var pending_reveal := str(data.get("reveal", ""))
 	_data = data.duplicate()
 	_data.erase("reveal")
+	var wheel_result := int(data.get("wheel_result", -1))
+	_data.erase("wheel_result")
 	var profile: Dictionary = data.profile
 	_coins.text = str(profile.coins)
 	_crystals.text = str(profile.crystals)
@@ -139,25 +144,37 @@ func refresh(data: Dictionary, reset_scroll: bool = false) -> void:
 	_scroll.add_child(body)
 	body.resized.connect(func() -> void: _scan_offers.call_deferred())
 	var subtitle := {
-		"featured": "Oferty specjalne", "crystals": "Portfel Crystals",
-		"skins": "Flota i poszycia", "gear": "Wyposażenie", "season": "Przepustka Helion", "free": "Darmowe nagrody",
+		"featured": "Wybrane oferty", "packs": "Zaopatrzenie floty", "crystals": "Portfel Crystals",
+		"credits": "Credits", "materials": "Materiały", "ships": "Flota i wyposażenie",
+		"skins": "Poszycia i efekty", "vip": "Galaxy VIP", "season": "Operacja Helion", "free": "Darmowe nagrody",
 	}
-	var show_helion: bool = _offer_visible("season_helion", Offers.OFFERS.season_helion)
-	if current_tab != "season" or not show_helion:
-		_label(body, subtitle[current_tab], 27, Palette.TEXT, true)
+	_label(body, subtitle[current_tab], 27, Palette.TEXT, true)
+	if current_tab == "vip" and int(profile.commerce.active_vip_until) > 0:
+		var date := Time.get_date_string_from_unix_time(profile.commerce.active_vip_until)
+		_label(body, "VIP AKTYWNY DO %s (UTC)" % date, 20, Palette.AMBER, true)
+		_operation_card(body, "vip_daily", "Dzienna nagroda VIP", Operations.describe(Operations.DAILY_VIP))
 	if data.play_test and data.purchase_allowed and current_tab in ["featured", "crystals", "season"]:
 		_label(body, "Przed zatwierdzeniem wybierz kartę testową Google Play.", 17, Palette.AMBER)
 	if current_tab == "crystals":
 		_wallet_details(body)
-	elif current_tab == "skins":
+	elif current_tab == "ships":
 		_fleet(body)
 	var show_pending: bool = current_tab == "featured" and not data.pending.is_empty()
 	if show_pending:
 		_featured_tools(body)
-	for id: String in Offers.OFFERS:
+	var listings: Array = Offers.FEATURED if current_tab == "featured" and _data.pending.is_empty() else Offers.OFFERS.keys()
+	if current_tab == "packs":
+		listings.erase("starter")
+		listings.push_front("starter")
+	for id: String in listings:
 		var offer: Dictionary = Offers.OFFERS[id]
-		if offer.tab == current_tab and _offer_visible(id, offer):
+		if ((current_tab == "featured" and (id in Offers.FEATURED or id in _data.pending)) or offer.tab == current_tab) and _offer_visible(id, offer):
 			_product(body, id, offer)
+	if current_tab == "vip" and int(profile.commerce.active_vip_until) > 0:
+		_product(body, "vip_skin", {"title": "Peregrine · VIP", "subtitle": "Poszycie VIP",
+			"description": "Złote poszycie dostępne przez okres VIP.", "kind": "earned", "art": "peregrine", "skin": "peregrine_vip"})
+		_product(body, "vip_effect", {"title": "Złoty ślad", "subtitle": "Efekt VIP",
+			"description": "Bursztynowa smuga silników przez okres VIP.", "kind": "earned", "art": "prism", "effect": "vip_trail"})
 	match current_tab:
 		"featured":
 			if _data.bonus:
@@ -167,6 +184,8 @@ func refresh(data: Dictionary, reset_scroll: bool = false) -> void:
 			if not show_pending:
 				_featured_tools(body)
 		"season":
+			_operation_pass(body)
+			_label(body, "Archiwum · Przepustka Helion", 23, Palette.AMBER, true)
 			_season(body)
 		"skins":
 			if "peregrine_helion" in profile.commerce.skins:
@@ -176,6 +195,7 @@ func refresh(data: Dictionary, reset_scroll: bool = false) -> void:
 		"free":
 			_reward_card(body, "bonus", "Bonus dzienny", Palette.AMBER)
 			_reward_card(body, "materials", "Odzysk materiałów", Palette.CYAN)
+			_free_operations(body, wheel_result)
 			_button(body, "StoreCalendarButton", "KALENDARZ I ZADANIA W HANGARZE", _action.bind("hangar_rewards", ""), Palette.CYAN)
 	# Layout settles after adding product cards. Restore the old scroll position on status updates.
 	_scroll.set_deferred("scroll_vertical", offset)
@@ -187,7 +207,92 @@ func refresh(data: Dictionary, reset_scroll: bool = false) -> void:
 func _offer_visible(id: String, offer: Dictionary) -> bool:
 	if offer.kind != "play" or Offers.owns_offer(_data.profile, id) or id in _data.pending:
 		return true
-	return _data.show_paid_catalog and (not offer.get("preview", false) or _data.preview_catalog)
+	return _data.get("browse_catalog", false) or (_data.show_paid_catalog and (not offer.get("preview", false) or _data.preview_catalog))
+
+
+func _operation_card(parent: Container, id: String, title: String, description: String, rewarded := false) -> void:
+	var accent := Palette.VIOLET if rewarded else Palette.CYAN
+	var card := _panel(parent, accent, 12)
+	_label(card, title, 23, Palette.TEXT, true)
+	_label(card, description, 17, Palette.MUTED)
+	var available: bool = _data.get("rewards", {}).get(id, false)
+	var label := ("ODBIERZ · " + str(_data.ad_label)) if rewarded else "ODBIERZ"
+	if not available:
+		label = "NIEDOSTĘPNE"
+	var button := _button(card, "Operation_" + id, label, _action.bind("reward_ad" if rewarded else "reward", id), accent, available)
+	button.disabled = not available or _data.ad_busy or _data.billing_busy
+
+
+func _free_operations(parent: Container, wheel_result: int) -> void:
+	_operation_card(parent, "daily_crate", "Codzienna skrzynia", "Jedna skrzynia dziennie. Otwórz ją w hangarze.")
+	var wheel_panel := _panel(parent, Palette.VIOLET, 12)
+	_label(wheel_panel, "Koło fortuny", 24, Palette.TEXT, true)
+	var wheel := RewardWheel.new()
+	wheel_panel.add_child(wheel)
+	wheel.spin_to(wheel_result)
+	var rows := _row(wheel_panel, 7)
+	for index in Operations.WHEEL.size():
+		var prize: Dictionary = Operations.WHEEL[index]
+		var legend := _label(rows, "%d%%\n%s" % [prize.chance, Operations.describe(prize)], 16, RewardWheel.COLORS[index], true)
+		legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var free: bool = _data.get("rewards", {}).get("daily_spin", false)
+	var extra: bool = _data.get("rewards", {}).get("wheel", false)
+	var locked: bool = _data.ad_busy or _data.billing_busy
+	_button(wheel_panel, "Operation_daily_spin", "ZAKRĘĆ ZA DARMO" if free else "DARMOWY OBRÓT WYKORZYSTANY",
+		_action.bind("reward", "daily_spin"), Palette.CYAN, free).disabled = not free or locked
+	_button(wheel_panel, "Operation_wheel", "DODATKOWY OBRÓT · " + str(_data.ad_label) if extra else "DODATKOWY OBRÓT WYKORZYSTANY",
+		_action.bind("reward_ad", "wheel"), Palette.VIOLET, extra).disabled = not extra or locked
+	_operation_card(parent, "daily_double", "Podwój dzienną nagrodę", "Dodatkowa skrzynia po odebraniu dzisiejszej darmowej skrzyni.", true)
+	var state: Dictionary = _data.profile.commerce.operations
+	var week := Operations.week_number(int(_data.get("reward_day", 0)))
+	var flights := int(state.flights) if state.week == week else 0
+	_operation_card(parent, "weekly", "Loty tygodnia · %d / 7" % mini(7, flights), "350 Credits, 12 Crystals i 60 materiałów.")
+	_operation_card(parent, "weekly_bonus", "Bonus tygodniowy", "200 Credits i 35 materiałów za co najmniej siedem lotów w tygodniu.", true)
+	_operation_card(parent, "weekend", "Przydział weekendowy", "160 Credits i 30 materiałów w sobotę lub niedzielę.")
+	_operation_card(parent, "crystals", "Darmowe Crystals", "3 Crystals raz dziennie.", true)
+	_operation_card(parent, "crate", "Skrzynia za reklamę", "Jedna dodatkowa skrzynia dziennie.", true)
+	_operation_card(parent, "challenge", "Próba wyzwania sezonu", "+25 XP za następny zapisany lot. Aktywne próby: %d / 2." % state.challenge, true)
+
+
+func _operation_pass(parent: Container) -> void:
+	var state: Dictionary = _data.profile.commerce.operations
+	var unlocked: bool = "season_premium" in _data.profile.commerce.entitlements
+	var head := _panel(parent, Palette.VIOLET, 13)
+	_label(head, "POZIOM %d / %d · %d XP" % [floori(state.xp / float(Operations.XP_PER_LEVEL)), Operations.LEVELS, state.xp], 22, Palette.TEXT, true)
+	_label(head, "Zwycięstwo daje 100 XP. Porażka po 30 sekundach daje 50 XP.", 17, Palette.MUTED)
+	var page_size := 6
+	var first := _pass_page * page_size + 1
+	var last := mini(first + page_size - 1, Operations.LEVELS)
+	var page := _row(head, 6)
+	var previous := _button(page, "PassPrevious", "‹", _pass_page_change.bind(-1), Palette.VIOLET)
+	previous.disabled = first == 1
+	var progress := _label(page, "POZIOMY %d–%d" % [first, last], 16, Palette.TEXT, true)
+	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var following := _button(page, "PassNext", "›", _pass_page_change.bind(1), Palette.VIOLET)
+	following.disabled = last == Operations.LEVELS
+	for level in range(first, last + 1):
+		var card := _panel(parent, Palette.VIOLET, 10)
+		_label(card, "POZIOM %02d" % level, 16, Palette.TEXT, true)
+		var row := _row(card, 9)
+		for track in ["free", "premium"]:
+			var premium: bool = track == "premium"
+			var next := int(state.claims.get(track, 0)) + 1
+			var allowed: bool = level == next and state.xp >= level * Operations.XP_PER_LEVEL and (not premium or unlocked)
+			var column := VBoxContainer.new()
+			column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(column)
+			var accent := Palette.AMBER if premium else Palette.CYAN
+			_label(column, "PREMIUM" if premium else "DARMOWY", 15, accent, true)
+			_label(column, Operations.describe(Operations.season_reward(level, premium)), 17, Palette.TEXT)
+			var id := "%s_%d" % [track, level]
+			var label := "ODEBRANO" if level < next else ("ODBIERZ" if allowed else "ZABLOKOWANO")
+			_button(column, "ClaimOperation_" + id, label, _action.bind("operation_level", id), accent, allowed).disabled = not allowed
+
+
+func _pass_page_change(delta: int) -> void:
+	_pass_page = clampi(_pass_page + delta, 0, 4)
+	refresh(_data)
 
 
 func _wallet_details(parent: Container) -> void:
@@ -377,7 +482,7 @@ func _product(parent: Container, id: String, offer: Dictionary) -> void:
 			_action.bind("skin", skin), art_tint).disabled = not unlocked
 	elif owned and offer.has("effect"):
 		var equipped: bool = profile.commerce.effect == offer.effect
-		_button(card, "EquipEffect_" + offer.effect, "WYŁĄCZ EFEKTY PRISM" if equipped else "WŁĄCZ EFEKTY PRISM",
+		_button(card, "EquipEffect_" + offer.effect, "WYŁĄCZ EFEKTY" if equipped else "WŁĄCZ EFEKTY",
 			_action.bind("effect", offer.effect), art_tint)
 	elif owned:
 		_label(card, "W TWOJEJ KOLEKCJI", 15, Palette.SUCCESS, true)
@@ -387,7 +492,7 @@ func _product(parent: Container, id: String, offer: Dictionary) -> void:
 		var draft_locked: bool = offer.get("preview", false) and not _data.get("preview_catalog", false)
 		var available: bool = _data.simulation or (_data.show_paid_catalog and _data.purchase_allowed and not price.is_empty() and not draft_locked)
 		var purchase_label := "SYMULUJ · %s (TEST)" % offer.test_price if _data.simulation else "KUP · " + price
-		if not _data.simulation and draft_locked:
+		if not _data.simulation and draft_locked and _data.purchase_allowed:
 			purchase_label = "KATALOG TESTOWY ZABLOKOWANY"
 		elif not _data.simulation and not _data.purchase_allowed:
 			purchase_label = "PŁATNOŚCI WYŁĄCZONE"

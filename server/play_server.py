@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import time
 from contextlib import closing
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlencode
 
@@ -25,10 +26,42 @@ DRAFT_PRODUCTS = {
     "gs_skin_aurora_vesper_v1": "skin_aurora_vesper",
     "gs_pilot_fx_prism_v1": "pilot_fx_prism",
 }
-SETTLEMENT = {**PRODUCTS, **{sku: "acknowledge" for sku in DRAFT_PRODUCTS}}
-CRYSTAL_GRANTS = {"gs_starter_v1": 120, "gs_crystals_100": 100, "gs_crystals_350": 350, "gs_crystals_900": 900}
-PERMANENT_OFFERS = {"gs_starter_v1": "starter", "gs_helion_pass_v1": "season_helion", **DRAFT_PRODUCTS}
-LOCAL_DELIVERIES = {"gs_starter_v1", "gs_hangar_supply_v1"}
+UPDATE_PRODUCTS = {
+    "gs_rookie_v1": ("rookie", "acknowledge", 190),
+    "gs_remove_ads_v1": ("remove_ads", "acknowledge", 0),
+    "gs_galaxy_vip_30d_v1": ("galaxy_vip", "consume", 0),
+    "gs_season_premium_s1": ("season_premium", "acknowledge", 0),
+    "gs_crystals_2000": ("crystals_2000", "consume", 2000),
+    "gs_crystals_5000": ("crystals_5000", "consume", 5000),
+    "gs_materials_small_v1": ("materials_small", "consume", 0),
+    "gs_materials_large_v1": ("materials_large", "consume", 0),
+    "gs_credits_small_v1": ("credits_small", "consume", 0),
+    "gs_credits_large_v1": ("credits_large", "consume", 0),
+    "gs_elite_pilot_v1": ("elite", "acknowledge", 610),
+    "gs_legendary_ship_v1": ("legendary", "acknowledge", 1110),
+    "gs_fleet_commander_v1": ("fleet_commander", "acknowledge", 1470),
+    "gs_galactic_xxl_v1": ("galactic_xxl", "acknowledge", 3500),
+}
+SETTLEMENT = {**PRODUCTS, **dict.fromkeys(DRAFT_PRODUCTS, "acknowledge"),
+              **{sku: product[1] for sku, product in UPDATE_PRODUCTS.items()}}
+CRYSTAL_GRANTS = {"gs_starter_v1": 120, "gs_crystals_100": 100, "gs_crystals_350": 350, "gs_crystals_900": 900,
+                  **{sku: product[2] for sku, product in UPDATE_PRODUCTS.items() if product[2]}}
+PERMANENT_OFFERS = {"gs_starter_v1": "starter", "gs_helion_pass_v1": "season_helion", **DRAFT_PRODUCTS,
+                    **{sku: product[0] for sku, product in UPDATE_PRODUCTS.items() if product[1] == "acknowledge"}}
+LOCAL_DELIVERIES = {
+    "gs_rookie_v1",
+    "gs_materials_small_v1",
+    "gs_materials_large_v1",
+    "gs_credits_small_v1",
+    "gs_credits_large_v1",
+    "gs_elite_pilot_v1",
+    "gs_legendary_ship_v1",
+    "gs_fleet_commander_v1",
+    "gs_galactic_xxl_v1",
+    "gs_starter_v1", "gs_hangar_supply_v1",
+}
+VIP_SKU = "gs_galaxy_vip_30d_v1"
+VIP_SECONDS = 30 * 86400
 WALLET_OFFERS = {"skin_ion": 45, "skin_frost": 55, "equipment_signal": 80}
 PACKAGE = "com.galaxystrike.spacesurvivor"
 SCOPES = ["https://www.googleapis.com/auth/androidpublisher"]
@@ -122,7 +155,7 @@ class Ledger:
                 finalized INTEGER NOT NULL DEFAULT 0
             )""")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(orders)")}
-            for column in ("voided", "local_credit_bonus"):
+            for column in ("voided", "local_credit_bonus", "vip_started"):
                 if column not in columns:
                     db.execute(f"ALTER TABLE orders ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
             db.execute("""CREATE TABLE IF NOT EXISTS wallet_events (
@@ -141,6 +174,11 @@ class Ledger:
                 offer TEXT NOT NULL,
                 PRIMARY KEY(player, request_id),
                 UNIQUE(player, offer)
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS vip_claims (
+                player TEXT NOT NULL, day INTEGER NOT NULL, id TEXT NOT NULL UNIQUE,
+                installation TEXT NOT NULL, received INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(player, day)
             )""")
             db.execute("CREATE TABLE IF NOT EXISTS voided_tokens (id TEXT PRIMARY KEY)")
             db.execute("CREATE TABLE IF NOT EXISTS refund_cursor (id INTEGER PRIMARY KEY CHECK(id = 1), scanned_until INTEGER NOT NULL)")
@@ -180,7 +218,7 @@ class Ledger:
         if not isinstance(sku, str) or sku not in SETTLEMENT or not isinstance(token, str) or not 8 <= len(token) <= 2048:
             raise Rejected(400, "invalid_request")
         delivery = hashlib.sha256(token.encode()).hexdigest()
-        if sku in DRAFT_PRODUCTS and not self.draft_checkout:
+        if (sku in DRAFT_PRODUCTS or sku in UPDATE_PRODUCTS) and not self.draft_checkout:
             with closing(self._open()) as db:
                 historic = db.execute("SELECT 1 FROM orders WHERE id = ? AND player = ? AND sku = ?",
                                       (delivery, player, sku)).fetchone()
@@ -188,6 +226,7 @@ class Ledger:
                 raise Rejected(403, "payments_disabled")
         purchase = self.play.purchase(token)
         platform_finished = self._check_purchase(purchase, player, sku, token)
+        vip_started = self._vip_purchase_time(purchase) if sku == VIP_SKU and not platform_finished else 0
 
         with closing(self._open()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -201,14 +240,34 @@ class Ledger:
                 credited = not platform_finished and not already_owned
                 bonus = credited and sku in LOCAL_DELIVERIES
                 db.execute("""INSERT INTO orders
-                    (id, player, installation, sku, token, received, finalized, local_credit_bonus)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (delivery, player, installation, sku, token, int(not bonus), int(platform_finished), int(bonus)))
+                    (id, player, installation, sku, token, received, finalized, local_credit_bonus, vip_started)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (delivery, player, installation, sku, token, int(not bonus), int(platform_finished), int(bonus), vip_started if credited else 0))
                 self._event(db, "purchase:" + delivery, player, CRYSTAL_GRANTS.get(sku, 0) if credited else 0,
                             "purchase", delivery)
             elif row["player"] != player or row["sku"] != sku:
                 raise Rejected(403, "wrong_account")
             return {"sku": sku, "credited": credited, **self._account_data(db, player, installation)}
+
+    @staticmethod
+    def _vip_purchase_time(purchase):
+        try:
+            completed = datetime.fromisoformat(purchase["purchaseCompletionTime"])
+            now = int(time.time())
+            started = int(completed.timestamp())
+            if completed.tzinfo is None or not 0 < started <= now + 60:
+                raise ValueError
+            return min(started, now)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise Rejected(422, "invalid_purchase") from None
+
+    @staticmethod
+    def _vip_expiry(db, player):
+        expiry = 0
+        for row in db.execute("""SELECT vip_started FROM orders WHERE player = ? AND sku = ?
+                                 AND voided = 0 AND vip_started > 0 ORDER BY vip_started""", (player, VIP_SKU)):
+            expiry = max(expiry, row["vip_started"]) + VIP_SECONDS
+        return expiry
 
     @staticmethod
     def _event(db, event_id, player, amount, kind, reference):
@@ -231,15 +290,42 @@ class Ledger:
         bonuses = db.execute("""SELECT id, sku FROM orders WHERE player = ? AND installation = ?
                                 AND received = 0 AND voided = 0 AND local_credit_bonus = 1""",
                              (player, installation)).fetchall()
+        now = int(time.time())
+        expiry = self._vip_expiry(db, player)
+        vip_claimed = db.execute("SELECT 1 FROM vip_claims WHERE player = ? AND day = ?",
+                                 (player, now // 86400)).fetchone()
+        vip_deliveries = db.execute("""SELECT id FROM vip_claims
+                                    WHERE player = ? AND installation = ? AND received = 0""",
+                                   (player, installation))
+        voided_supplies = db.execute("""SELECT id, sku FROM orders WHERE player = ? AND installation = ?
+                                       AND voided = 1 AND local_credit_bonus = 1""", (player, installation))
         return {"wallet": {"crystals": max(0, balance), "debt": max(0, -balance), "revision": revision,
-                           "offers": sorted(self._owned(db, player, include_spends=balance >= 0))},
+                           "offers": sorted(self._owned(db, player, include_spends=balance >= 0)),
+                           "vip_expires": expiry},
+                "server_time": now, "vip_daily_available": expiry > now and not vip_claimed,
+                "vip_deliveries": [row["id"] for row in vip_deliveries],
+                "voided_supplies": [dict(row) for row in voided_supplies if row["sku"] in UPDATE_PRODUCTS],
                 "credits_deliveries": [row["id"] for row in bonuses if row["sku"] == "gs_starter_v1"],
-                "local_deliveries": [{"id": row["id"], "sku": row["sku"]} for row in bonuses if row["sku"] == "gs_hangar_supply_v1"]}
+                "local_deliveries": [{"id": row["id"], "sku": row["sku"]} for row in bonuses if row["sku"] != "gs_starter_v1"]}
 
     def wallet(self, player, installation):
         with closing(self._open()) as db:
             db.execute("BEGIN")
             return self._account_data(db, player, installation)
+
+    def claim_vip(self, player, installation):
+        with closing(self._open()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            if self._vip_expiry(db, player) <= now:
+                raise Rejected(403, "vip_expired")
+            day = now // 86400
+            delivery = hashlib.sha256(f"vip:{self.account_id(player)}:{day}".encode()).hexdigest()
+            claimed = db.execute("INSERT OR IGNORE INTO vip_claims (player, day, id, installation) VALUES (?, ?, ?, ?)",
+                                 (player, day, delivery, installation)).rowcount
+            if claimed:
+                self._event(db, "vip_daily:" + delivery, player, 5, "purchase", delivery)
+            return {"claimed": bool(claimed), **self._account_data(db, player, installation)}
 
     def spend(self, player, installation, request_id, offer):
         if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id) or not isinstance(offer, str) or offer not in WALLET_OFFERS:
@@ -268,6 +354,9 @@ class Ledger:
             count = db.execute("""UPDATE orders SET received = 1 WHERE id = ? AND player = ? AND installation = ?
                                   AND local_credit_bonus = 1 AND voided = 0""",
                                (delivery, player, installation)).rowcount
+            if not count:
+                count = db.execute("UPDATE vip_claims SET received = 1 WHERE id = ? AND player = ? AND installation = ?",
+                                   (delivery, player, installation)).rowcount
             if not count:
                 raise Rejected(404, "unknown_delivery")
 
@@ -352,6 +441,8 @@ def handler(ledger, sessions):
                 return ledger.wallet(player, install)
             if self.path == "/v2/play/spend":
                 return ledger.spend(player, install, data.get("request_id"), data.get("offer"))
+            if self.path == "/v2/play/vip-daily":
+                return ledger.claim_vip(player, install)
             if self.path == "/v2/play/received":
                 ledger.received(player, install, data.get("delivery_id"))
                 return {}

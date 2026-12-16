@@ -8,7 +8,8 @@ const VALUES := ["coins", "crystals", "materials", "crates"]
 static func empty_state() -> Dictionary:
 	return {
 		"receipts": {}, "entitlements": [], "skins": [], "equipped_skins": {}, "season": [],
-		"bonus_day": "", "materials_day": "", "flight": {}, "effect": "", "ad_missions": 0,
+		"vip_until": 0, "paid_ads_removed": false, "paid_vip_until": 0,
+		"supply_debt": {"coins": 0, "materials": 0}, "operations": {}, "bonus_day": "", "materials_day": "", "flight": {}, "effect": "", "ad_missions": 0,
 	}
 
 
@@ -23,7 +24,7 @@ static func buy(draft: Dictionary, id: String) -> Dictionary:
 		return failure("funds", "Brakuje %s." % ("Credits" if currency == "coins" else "Crystals"))
 	draft[currency] -= int(offer.price)
 	draft.commerce.entitlements.append(id)
-	_grant(draft, offer)
+	grant(draft, offer)
 	return success("Zakupiono · %s" % offer.title)
 
 
@@ -35,7 +36,8 @@ static func redeem_play(draft: Dictionary, id: String, token: String) -> Diction
 
 
 static func redeem_local_delivery(draft: Dictionary, id: String, delivery: String) -> Dictionary:
-	if id not in ["starter", "hangar_supply"]:
+	var offer: Dictionary = Offers.OFFERS.get(id, {})
+	if offer.get("kind") != "play" or not (offer.has("coins") or offer.has("materials")):
 		return failure("invalid", "Nieznana dostawa materiałów lub Credits.")
 	if delivery.length() != 64 or not delivery.is_valid_hex_number():
 		return failure("invalid", "Identyfikator rozliczenia Google Play jest nieprawidłowy.")
@@ -45,10 +47,34 @@ static func redeem_local_delivery(draft: Dictionary, id: String, delivery: Strin
 			return failure("invalid", "Potwierdzenie należy do innego produktu.")
 		return {"ok": true, "changed": false, "state": "duplicate", "message": "Dostawa została zapisana w profilu."}
 	draft.commerce.receipts[key] = id
-	var offer: Dictionary = Offers.OFFERS[id]
-	draft.coins += int(offer.coins)
+	draft.coins += int(offer.get("coins", 0))
 	draft.materials += int(offer.get("materials", 0))
 	return success("Odebrano dodatek · %s" % offer.title)
+
+
+static func redeem_vip_delivery(draft: Dictionary, delivery: String, award: Dictionary) -> Dictionary:
+	if delivery.length() != 64 or not delivery.is_valid_hex_number():
+		return failure("invalid", "Nieprawidłowy identyfikator nagrody VIP.")
+	var key := "vipday:" + delivery
+	if draft.commerce.receipts.has(key):
+		return {"ok": true, "changed": false, "state": "duplicate"}
+	draft.commerce.receipts[key] = "vip_day"
+	draft.coins += int(award.coins)
+	draft.materials += int(award.materials)
+	return success("Odebrano nagrodę VIP.")
+
+
+static func reverse_local_supply(draft: Dictionary, id: String, delivery: String) -> Dictionary:
+	if delivery.length() != 64 or not delivery.is_valid_hex_number():
+		return failure("invalid", "Nieprawidłowy identyfikator zwrotu.")
+	var key := "refund:" + delivery
+	if draft.commerce.receipts.get("play:" + delivery) != id or draft.commerce.receipts.has(key):
+		return {"ok": true, "changed": false, "state": "duplicate"}
+	var offer: Dictionary = Offers.OFFERS.get(id, {})
+	for currency in ["coins", "materials"]:
+		draft.commerce.supply_debt[currency] += int(offer.get(currency, 0))
+	draft.commerce.receipts[key] = id
+	return success("Rozliczono zwrot pakietu.")
 
 
 static func _redeem_test(draft: Dictionary, id: String, offer: Dictionary, key: String) -> Dictionary:
@@ -61,7 +87,9 @@ static func _redeem_test(draft: Dictionary, id: String, offer: Dictionary, key: 
 		if id in draft.commerce.entitlements:
 			return {"ok": true, "changed": true, "state": "duplicate", "message": "Produkt jest już na koncie."}
 		draft.commerce.entitlements.append(id)
-	_grant(draft, offer)
+	if id == "galaxy_vip":
+		draft.commerce.vip_until = maxi(int(Time.get_unix_time_from_system()), int(draft.commerce.vip_until)) + Offers.VIP_SECONDS
+	grant(draft, offer)
 	return success("Zakup testowy rozliczony · %s" % offer.title)
 
 
@@ -87,7 +115,7 @@ static func claim_season(draft: Dictionary, id: String, account_pass: bool = fal
 	if reward.get("pass", false) and not account_pass and "season_helion" not in draft.commerce.entitlements:
 		return failure("locked", "Ten tor wymaga przepustki Helion.")
 	draft.commerce.season.append(id)
-	_grant(draft, reward)
+	grant(draft, reward)
 	return success("Odebrano nagrodę Helionu.")
 
 
@@ -141,13 +169,13 @@ static func claim_ad(draft: Dictionary, placement: String, scope: String, today:
 		"revive":
 			draft.commerce.receipts["revive:" + scope] = "revive"
 			message = "Statek gotowy do powrotu."
-	_grant(draft, award)
+	grant(draft, award)
 	var outcome := success(message)
 	outcome.reward = award
 	return outcome
 
 
-static func _grant(draft: Dictionary, award: Dictionary) -> void:
+static func grant(draft: Dictionary, award: Dictionary) -> void:
 	for currency in VALUES:
 		draft[currency] += int(award.get(currency, 0))
 	for item: String in award.get("items", []):

@@ -1,5 +1,5 @@
 extends RefCounted
-## Session-local telemetry. A future provider can consume sanitized events after privacy review.
+## Session-local diagnostics and a sanitized stream for the optional Android analytics adapter.
 
 signal recorded(event: Dictionary)
 
@@ -8,13 +8,14 @@ const Catalog := preload("res://data/progression_catalog.gd")
 const Offers := preload("res://data/store/commerce_catalog.gd")
 const CAPACITY := 256
 const FIELDS := {
-	"level_start": ["level", "ship"], "level_complete": ["level", "stars", "seconds", "saved"],
+	"level_start": ["level", "ship", "mode"], "level_complete": ["level", "stars", "seconds", "saved"],
 	"level_fail": ["level", "seconds", "saved"], "store_open": ["source"],
 	"offer_view": ["offer"], "purchase_start": ["offer", "source"],
 	"purchase_result": ["offer", "source", "state"],
 	"rewarded_request": ["placement", "source"], "rewarded_availability": ["placement", "source", "state"],
 	"rewarded_complete": ["placement", "source"], "reward_granted": ["placement", "source", "coins", "materials", "crystals", "crates"],
 	"ship_upgrade": ["ship", "track", "rank"],
+	"ad_shown": ["placement", "source"],
 }
 const CODES := {
 	"source": ["menu", "hangar", "local", "account", "simulator", "play_license", "admob_sample", "admob"],
@@ -22,6 +23,7 @@ const CODES := {
 		"storage_error", "timeout", "owned_on_play", "available", "consent", "busy", "funds", "owned", "save",
 		"payments_disabled", "account_offline", "insufficient_funds"],
 	"track": ["hull", "drive", "output"],
+	"mode": ["campaign", "survivor"],
 }
 const COUNTS := {"stars": 3, "seconds": 1800, "rank": 5, "coins": 99999,
 	"materials": 99999, "crystals": 99999, "crates": 99999}
@@ -56,6 +58,6 @@ func _valid_code(field: String, value: String) -> bool:
 	match field:
 		"level": return Campaign.STAGES.has(value) or Catalog.SECTORS.has(value)
 		"ship": return Catalog.SHIPS.has(value)
-		"placement": return Offers.ADS.has(value)
+		"placement": return value == "interstitial" or Offers.ADS.has(value)
 		"offer": return Offers.OFFERS.has(value) or value == "restore"
 		_: return value in CODES.get(field, [])

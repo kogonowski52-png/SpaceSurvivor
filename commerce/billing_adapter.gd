@@ -73,3 +73,7 @@ func spend_account(_offer: String, _request_id: String) -> Dictionary:
 
 func mark_received(_delivery: String) -> Dictionary:
 	return {"ok": false, "error": "server_unavailable"}
+
+
+func claim_vip_daily() -> Dictionary:
+	return {"ok": false, "error": "server_unavailable"}

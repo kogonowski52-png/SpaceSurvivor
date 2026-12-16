@@ -7,11 +7,10 @@ signal privacy_changed(required: bool, message: String)
 signal activity(event: String, fields: Dictionary)
 signal diagnostic_changed(state: String, placement: String)
 signal fullscreen_changed(showing: bool)
+signal interstitial_finished
 
 const Adapter := preload("res://commerce/ad_adapter.gd")
 const Offers := preload("res://data/store/commerce_catalog.gd")
-const INTERSTITIAL_EVERY_MISSIONS := 3
-const FULLSCREEN_COOLDOWN_SECONDS := 180
 const INTERSTITIAL := "interstitial"
 const MESSAGES := {
 	"cancelled": "Reklama zamknięta przed końcem. Nagroda nie została przyznana.",
@@ -34,6 +33,10 @@ var _was_shown := false
 var _fullscreen_until_ticks := 0
 var _last_fullscreen_at := 0.0
 var cooldown_path := ""
+var interstitial_every := 2
+var cooldown_seconds := 180
+var rewarded_gap_seconds := 0
+var _last_close_ticks := -100000
 
 
 func configure(provider: Adapter) -> void:
@@ -82,6 +85,7 @@ func _on_diagnostic(id: String, state: String) -> void:
 		diagnostic_changed.emit(state, _placement)
 		if state == "showing" and not _was_shown:
 			_was_shown = true
+			activity.emit("ad_shown", {"placement": _placement, "source": source()})
 			_record_fullscreen()
 			_set_fullscreen(true)
 		elif state == "closed":
@@ -97,6 +101,9 @@ func _set_fullscreen(value: bool) -> void:
 func request(placement: String, scope: String) -> void:
 	if busy() or not Offers.ADS.has(placement) or scope.is_empty():
 		return
+	if Time.get_ticks_msec() - _last_close_ticks < rewarded_gap_seconds * 1000:
+		status_changed.emit("busy", "Następna reklama będzie dostępna za kilka sekund.")
+		return
 	_placement = placement
 	_scope = scope
 	_request = Crypto.new().generate_random_bytes(12).hex_encode()
@@ -111,11 +118,11 @@ func request(placement: String, scope: String) -> void:
 func request_interstitial(completed_missions: int) -> void:
 	if busy() or not adapter.supports_interstitial() or completed_missions <= 0:
 		return
-	if completed_missions % INTERSTITIAL_EVERY_MISSIONS != 0:
+	if completed_missions % interstitial_every != 0:
 		return
 	if Time.get_ticks_msec() < _fullscreen_until_ticks or (
 			_last_fullscreen_at > 0.0
-			and Time.get_unix_time_from_system() - _last_fullscreen_at < FULLSCREEN_COOLDOWN_SECONDS):
+			and Time.get_unix_time_from_system() - _last_fullscreen_at < cooldown_seconds):
 		return
 	_placement = INTERSTITIAL
 	_request = Crypto.new().generate_random_bytes(12).hex_encode()
@@ -125,7 +132,7 @@ func request_interstitial(completed_missions: int) -> void:
 
 func _record_fullscreen() -> void:
 	_last_fullscreen_at = Time.get_unix_time_from_system()
-	_fullscreen_until_ticks = Time.get_ticks_msec() + FULLSCREEN_COOLDOWN_SECONDS * 1000
+	_fullscreen_until_ticks = Time.get_ticks_msec() + cooldown_seconds * 1000
 	if cooldown_path.is_empty():
 		return
 	var saved := ConfigFile.new()
@@ -149,11 +156,13 @@ func _received(id: String, state: String) -> void:
 	_placement = ""
 	_scope = ""
 	if _was_shown:
+		_last_close_ticks = Time.get_ticks_msec()
 		_record_fullscreen()
 		_was_shown = false
 	_set_fullscreen(false)
 	diagnostic_changed.emit(state, placement)
 	if placement == INTERSTITIAL:
+		interstitial_finished.emit()
 		return
 	var fields := {"placement": placement, "source": source()}
 	var availability := "available" if state in ["rewarded", "cancelled"] else state

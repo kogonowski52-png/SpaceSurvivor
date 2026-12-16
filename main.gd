@@ -7,6 +7,7 @@ const PilotProgression := preload("res://data/pilot_progression.gd")
 const AudioSettings := preload("res://ui/audio_settings.gd")
 const MixPreferences := preload("res://audio/mix_preferences.gd")
 const StoreCatalog := preload("res://data/store/commerce_catalog.gd")
+const Operations := preload("res://data/store/operations.gd")
 const BillingService := preload("res://commerce/billing_service.gd")
 const TestBillingAdapter := preload("res://commerce/test_billing_adapter.gd")
 const AdService := preload("res://commerce/ad_service.gd")
@@ -40,6 +41,7 @@ var _store_return_tab := "overview"
 var _store_state := ""
 var _store_notice := ""
 var _shop_reveal := ""
+var _wheel_result := -1
 var _flight_id := ""
 var _result: Dictionary
 var _ad_message := ""
@@ -48,6 +50,7 @@ var _privacy_policy_url := ""
 var _debug_metrics: DebugFlightMetrics
 var _ad_fullscreen := false
 var _app_in_background := false
+var _telemetry_bridge: Object
 
 
 func _ready() -> void:
@@ -58,6 +61,9 @@ func _ready() -> void:
 		var live: bool = bridge != null and bridge.playMode() == "live"
 		if bridge != null:
 			_privacy_policy_url = bridge.privacyPolicyUrl()
+			if bridge.has_method("telemetryAvailable") and bridge.telemetryAvailable():
+				_telemetry_bridge = bridge
+				metrics.recorded.connect(_record_native_metric)
 		_play_test = not live
 		progression.save_path = "user://play_progress" if live else "user://play_debug_progress"
 		progression.legacy_path = ""
@@ -88,6 +94,7 @@ func _ready() -> void:
 	ui.hangar_action.connect(_hangar_action)
 	ui.settings_requested.connect(_open_settings)
 	ui.store_requested.connect(_open_store)
+	ui.store_destination_requested.connect(_open_store)
 	ui.store_action.connect(_store_action)
 	ui.store_offer_viewed.connect(_offer_seen)
 	ui.rewarded_ad_requested.connect(_request_ad)
@@ -156,7 +163,7 @@ func _notification(what: int) -> void:
 
 
 func _start_mission() -> void:
-	if ads.busy():
+	if ads.busy() or _wait_for_interstitial(_start_mission):
 		return
 	var previous_arena := arena
 	_discard_arena()
@@ -181,7 +188,7 @@ func _start_mission() -> void:
 
 
 func _return_to_menu() -> void:
-	if ads.busy():
+	if ads.busy() or _wait_for_interstitial(_return_to_menu):
 		return
 	phase = "menu"
 	flight_audio.set_scene(phase)
@@ -192,15 +199,39 @@ func _return_to_menu() -> void:
 func _open_hangar() -> void:
 	if (phase != "menu" and phase != "result") or ads.busy():
 		return
-	var completed := int(_result.get("ad_missions", 0)) if phase == "result" else 0
+	var completed := _take_interstitial_opportunity()
 	phase = "hangar"
 	_ad_message = ""
 	flight_audio.set_scene(phase)
 	flight_audio.play_event("navigation")
 	_discard_arena()
 	ui.show_hangar(_hangar_data())
-	if not _app_in_background and not billing.busy():
+	if completed > 0:
 		ads.request_interstitial(completed)
+
+
+func _take_interstitial_opportunity() -> int:
+	if phase != "result":
+		return 0
+	var completed := int(_result.get("ad_missions", 0))
+	_result.erase("ad_missions")
+	if _app_in_background or billing.busy() or progression.suppress_automatic_ads():
+		return 0
+	return completed
+
+
+func _wait_for_interstitial(resume: Callable) -> bool:
+	var completed := _take_interstitial_opportunity()
+	if completed <= 0:
+		return false
+	ads.request_interstitial(completed)
+	if not ads.busy():
+		return false
+	ads.interstitial_finished.connect(func() -> void:
+		if not _app_in_background:
+			resume.call_deferred()
+	, CONNECT_ONE_SHOT)
+	return true
 
 
 func _hangar_action(action: String, value: String) -> void:
@@ -305,11 +336,23 @@ func _finish_mission(result: Dictionary) -> void:
 		"stars": int(_result.get("stars", 0)), "saved": bool(_result.get("ok", false))}
 	metrics.record("level_complete" if result.get("won", false) else "level_fail", fields)
 	_ad_message = ""
+	if result.get("won", false):
+		ads.adapter.preload_rewarded("double")
 	_refresh_result()
 
 
+func _record_native_metric(event: Dictionary) -> void:
+	var payload := event.duplicate()
+	payload.erase("event")
+	payload.erase("ms")
+	_telemetry_bridge.telemetryEvent("gs_" + str(event.event), JSON.stringify(payload))
+
+
 func _track_launch(level: String) -> void:
-	metrics.record("level_start", {"level": level, "ship": active_sortie.ship_id})
+	metrics.record("level_start", {"level": level, "ship": active_sortie.ship_id,
+		"mode": "campaign" if ui.has_method("show_campaign") else "survivor"})
+	if not active_sortie.get("tutorial", false):
+		ads.adapter.preload_rewarded("revive")
 
 
 func _setup_commerce() -> void:
@@ -332,6 +375,11 @@ func _setup_commerce() -> void:
 		var android_ads := AndroidAdAdapter.new()
 		ads.cooldown_path = "user://ad_fullscreen.cfg"
 		ads.configure(android_ads)
+		var policy := android_ads.policy()
+		ads.interstitial_every = policy.x
+		ads.cooldown_seconds = policy.y
+		ads.rewarded_gap_seconds = 8
+		billing.refresh_balance.call_deferred()
 	else:
 		test_billing = TestBillingAdapter.new()
 		test_billing.ledger_path = billing_ledger_path
@@ -343,7 +391,7 @@ func _setup_commerce() -> void:
 	ui.ads_simulated = ads.adapter.is_test()
 
 
-func _open_store() -> void:
+func _open_store(tab: String = "featured") -> void:
 	if phase not in ["menu", "hangar"] or ads.busy():
 		return
 	_store_origin = phase
@@ -353,6 +401,8 @@ func _open_store() -> void:
 	_store_notice = ""
 	metrics.record("store_open", {"source": phase})
 	phase = "store"
+	ui.initial_store_tab = tab
+	ads.adapter.preload_rewarded("bonus")
 	flight_audio.set_scene(phase)
 	flight_audio.play_event("navigation")
 	billing.adapter.refresh_catalog()
@@ -383,7 +433,15 @@ func _refresh_store() -> void:
 	for id: String in StoreCatalog.OFFERS:
 		if billing.pending(id):
 			pending.append(id)
+	var rewards := {}
+	for id: String in Operations.DAILY_ADS + ["daily_crate", "daily_spin", "weekly", "weekend", "vip_daily", "weekly_bonus"]:
+		rewards[id] = progression.supports_reward(id)
+	if not billing.adapter.is_test():
+		var wallet := billing.account()
+		rewards.vip_daily = wallet.online and wallet.get("vip_daily_available", false) and progression.vip_active()
 	ui.show_store({
+		"rewards": rewards, "reward_day": Operations.day_number(progression.ad_day()),
+		"wheel_result": _wheel_result, "browse_catalog": OS.has_feature("android") and OS.is_debug_build(),
 		"profile": progression.snapshot().profile,
 		"bonus": progression.ad_eligible("bonus", progression.ad_day()),
 		"materials": progression.ad_eligible("materials", progression.ad_day()),
@@ -400,6 +458,7 @@ func _refresh_store() -> void:
 		"state": _store_state, "message": _store_notice, "reveal": _shop_reveal,
 	})
 	_shop_reveal = ""
+	_wheel_result = -1
 
 
 func _store_action(action: String, value: String) -> void:
@@ -436,6 +495,17 @@ func _store_action(action: String, value: String) -> void:
 			_show_shop_outcome(progression.claim_season(value), value)
 		"bonus", "materials":
 			_request_ad(action)
+		"reward_ad":
+			_request_ad(value)
+		"reward":
+			if value == "vip_daily" and not billing.adapter.is_test():
+				billing.claim_vip_daily()
+			else:
+				var outcome := progression.claim_operation(value)
+				_wheel_result = int(outcome.get("wheel_index", -1))
+				_show_shop_outcome(outcome)
+		"operation_level":
+			_show_shop_outcome(progression.claim_operation_level(value))
 		"billing_case":
 			if test_billing != null and value in ["success", "cancelled", "error", "pending", "network_error", "unavailable", "repeat"]:
 				test_billing.scenario = value
@@ -519,7 +589,9 @@ func _request_ad(placement: String) -> void:
 			if phase != "revive" or not is_instance_valid(flight) or not flight.can_revive():
 				return
 		_:
-			return
+			if phase != "store" or (placement not in Operations.DAILY_ADS and placement != "weekly_bonus"):
+				return
+			scope = progression.ad_day()
 	if progression.ad_eligible(placement, scope):
 		ads.request(placement, scope)
 	else:
@@ -545,6 +617,7 @@ func _credit_ad(placement: String, scope: String) -> void:
 		return
 	var outcome := progression.claim_rewarded_ad(placement, scope)
 	if outcome.ok:
+		_wheel_result = int(outcome.get("wheel_index", -1))
 		_ad_diagnostic("granted", placement)
 		var fields := {"placement": placement, "source": ads.source()}
 		metrics.record("reward_granted", fields.merged(outcome.reward))
@@ -562,7 +635,7 @@ func _credit_ad(placement: String, scope: String) -> void:
 				for key: String in outcome.reward:
 					_result[key] += outcome.reward[key]
 				flight_audio.play_event("reward")
-	elif outcome.ok and placement in ["bonus", "materials"] and phase == "store":
+	elif outcome.ok and phase == "store" and placement in ["bonus", "materials"]:
 		_shop_reveal = placement
 	_ad_status(outcome.state, outcome.message)
 
@@ -582,6 +655,10 @@ func _open_settings() -> void:
 	_settings.initial_graphics = mix_preferences.graphics
 	_settings.privacy_required = ads.privacy_required
 	_settings.privacy_policy_url = _privacy_policy_url
+	_settings.telemetry_available = _telemetry_bridge != null
+	if _settings.telemetry_available:
+		_settings.analytics_allowed = _telemetry_bridge.analyticsConsent()
+		_settings.crashes_allowed = _telemetry_bridge.crashReportsConsent()
 	_settings.diagnostics_available = _diagnostics_available()
 	_settings.diagnostics_enabled = is_instance_valid(_debug_metrics)
 	_settings.diagnostic_summary = diagnostics.status()
@@ -663,6 +740,8 @@ func _confirm_settings(values: Vector3, visual: Dictionary) -> void:
 	if not mix_preferences.save_settings(values, visual):
 		_settings.show_save_error()
 		return
+	if _telemetry_bridge != null:
+		_telemetry_bridge.setTelemetryConsent(_settings.analytics_allowed, _settings.crashes_allowed)
 	_apply_graphics()
 	_close_settings()
 
