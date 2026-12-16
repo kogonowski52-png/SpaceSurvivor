@@ -30,6 +30,13 @@ case "$variant" in
     play|play-license)
         [[ "$output" == *.aab ]]
         export GALAXY_PLAY_MODE=test
+        candidate="$(sed -n 's/^version\/code=//p' "$project/export_presets.cfg" | sort -u)"
+        highest_code="${GALAXY_PLAY_HIGHEST_VERSION_CODE:-}"
+        if [[ ! "$candidate" =~ ^[0-9]+$ || ! "$highest_code" =~ ^[0-9]+$ ]] ||
+            (( 10#$candidate <= 10#$highest_code )); then
+            printf 'Confirm the highest versionCode in Play Console and set GALAXY_PLAY_HIGHEST_VERSION_CODE before signing.\n' >&2
+            exit 65
+        fi
         for setting in GODOT_ANDROID_KEYSTORE_RELEASE_PATH GODOT_ANDROID_KEYSTORE_RELEASE_USER \
             GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD GALAXY_PRIVACY_POLICY_URL; do
             if [[ -z "${!setting:-}" ]]; then

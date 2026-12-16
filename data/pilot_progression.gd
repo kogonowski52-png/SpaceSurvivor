@@ -4,6 +4,7 @@ extends RefCounted
 const Catalog := preload("res://data/progression_catalog.gd")
 const Offers := preload("res://data/store/commerce_catalog.gd")
 const Wallet := preload("res://data/store/wallet.gd")
+const Operations := preload("res://data/store/operations.gd")
 const Campaign := preload("res://vertical/campaign.gd")
 const VERSION := 6
 const MAX_LEVEL := 5
@@ -38,6 +39,8 @@ var _loot := ""
 var _account_offers: Array[String] = []
 var _account_skins: Array[String] = []
 var _account_items: Array[String] = []
+var _vip_remaining := 0
+var _vip_synced_at := 0
 
 
 func load_profile() -> void:
@@ -86,6 +89,12 @@ func load_profile() -> void:
 
 func snapshot() -> Dictionary:
 	var profile := _data.duplicate(true)
+	profile.commerce.active_vip_until = vip_expiry()
+	if vip_active():
+		profile.commerce.skins.append("peregrine_vip")
+		profile.commerce.entitlements.append("vip_trail")
+	if suppress_automatic_ads() and not vip_active() and "remove_ads" not in profile.commerce.entitlements:
+		profile.commerce.entitlements.append("remove_ads")
 	for offer: String in _account_offers:
 		if offer not in profile.commerce.entitlements:
 			profile.commerce.entitlements.append(offer)
@@ -126,7 +135,7 @@ func snapshot() -> Dictionary:
 		"highlight": _highlight, "highlight_value": _highlight_value, "loot": _loot,
 		"daily": _objectives(DAILY, daily, daily.claimed),
 		"achievements": _objectives(ACHIEVEMENTS, lifetime, profile.achievements),
-		"calendar": calendar, "read_only": _read_only,
+		"calendar": calendar, "read_only": _read_only, "crate_odds": _crate_weights(profile),
 	}
 
 
@@ -157,12 +166,12 @@ func _available_equipment(ship: String) -> Dictionary:
 
 func _active_skin(ship: String) -> String:
 	var skin: String = _data.commerce.equipped_skins.get(ship, "")
-	return skin if skin in _data.commerce.skins or skin in _account_skins else ""
+	return skin if skin in _data.commerce.skins or skin in _account_skins or (skin == "peregrine_vip" and vip_active()) else ""
 
 
 func _active_effect() -> String:
 	var id: String = _data.commerce.effect
-	return id if id in _data.commerce.entitlements or id in _account_offers else ""
+	return id if id in _data.commerce.entitlements or id in _account_offers or (id == "vip_trail" and vip_active()) else ""
 
 
 func sortie() -> Dictionary:
@@ -323,6 +332,8 @@ func credit_mission(result: Dictionary, sector_id: String, flight_id: String = "
 			"won": won, "boss": won and Campaign.BOSS_NAMES.has(stage) and result.get("boss_defeated", false),
 			"boss_bonus": false}
 	var today := _today(candidate)
+	if not tutorial and not flight_id.is_empty() and (won or seconds >= 30.0):
+		Operations.record_flight(candidate, won, Operations.day_number(today))
 	var daily := _daily_state(candidate, today)
 	for counters in [candidate.totals, daily]:
 		counters.flights += 1
@@ -347,11 +358,11 @@ func shop_buy(id: String) -> Dictionary:
 
 
 func shop_skin(id: String) -> Dictionary:
-	return _wallet_transaction(Wallet.set_skin.bind(id, _unlocked_ships(_data.wins), _account_skins))
+	return _wallet_transaction(Wallet.set_skin.bind(id, _unlocked_ships(_data.wins), _account_skins + (["peregrine_vip"] if vip_active() else [])))
 
 
 func shop_effect(id: String) -> Dictionary:
-	return _wallet_transaction(Wallet.set_effect.bind(id, _account_offers))
+	return _wallet_transaction(Wallet.set_effect.bind(id, _account_offers + (["vip_trail"] if vip_active() else [])))
 
 
 func claim_season(id: String) -> Dictionary:
@@ -367,7 +378,63 @@ func redeem_starter_credits(delivery: String) -> Dictionary:
 
 
 func redeem_hangar_supply(delivery: String) -> Dictionary:
-	return _wallet_transaction(Wallet.redeem_local_delivery.bind("hangar_supply", delivery))
+	return redeem_paid_supply("hangar_supply", delivery)
+
+
+func redeem_paid_supply(id: String, delivery: String) -> Dictionary:
+	return _wallet_transaction(Wallet.redeem_local_delivery.bind(id, delivery))
+
+
+func redeem_paid_vip_day(delivery: String) -> Dictionary:
+	return _wallet_transaction(Wallet.redeem_vip_delivery.bind(delivery, Operations.DAILY_VIP))
+
+
+func reverse_paid_supply(id: String, delivery: String) -> Dictionary:
+	return _wallet_transaction(Wallet.reverse_local_supply.bind(id, delivery))
+
+
+func vip_expiry() -> int:
+	var now := int(Time.get_unix_time_from_system())
+	var remaining := maxi(0, _vip_remaining - int((Time.get_ticks_msec() - _vip_synced_at) / 1000.0))
+	return maxi(int(_data.commerce.vip_until), now + remaining if remaining > 0 else 0)
+
+
+func vip_active() -> bool:
+	return vip_expiry() > int(Time.get_unix_time_from_system())
+
+
+func suppress_automatic_ads() -> bool:
+	return (vip_active() or int(_data.commerce.paid_vip_until) > int(Time.get_unix_time_from_system())
+		or _data.commerce.paid_ads_removed or "remove_ads" in _data.commerce.entitlements or "remove_ads" in _account_offers)
+
+
+func sync_paid_perks(no_ads: bool, server_now: int, expiry: int) -> void:
+	_vip_remaining = maxi(0, expiry - server_now)
+	_vip_synced_at = Time.get_ticks_msec()
+	var deadline := int(Time.get_unix_time_from_system()) + _vip_remaining if _vip_remaining > 0 else 0
+	if _data.commerce.paid_ads_removed == no_ads and absi(int(_data.commerce.paid_vip_until) - deadline) <= 1:
+		return
+	if not _read_only:
+		var candidate := _data.duplicate(true)
+		candidate.commerce.paid_ads_removed = no_ads
+		candidate.commerce.paid_vip_until = deadline
+		_commit(candidate)
+
+
+func supports_reward(id: String) -> bool:
+	return not _read_only and Operations.available(_data.commerce.operations, id,
+		Operations.day_number(ad_day()), vip_active())
+
+
+func claim_operation(id: String) -> Dictionary:
+	if id not in ["daily_crate", "daily_spin", "weekly", "weekend", "vip_daily"]:
+		return Wallet.failure("invalid", "Nieznana nagroda.")
+	return _wallet_transaction(Operations.claim.bind(id, Operations.day_number(ad_day()), vip_active()))
+
+
+func claim_operation_level(id: String) -> Dictionary:
+	var unlocked: bool = "season_premium" in _data.commerce.entitlements or "season_premium" in _account_offers
+	return _wallet_transaction(Operations.claim_level.bind(id, unlocked))
 
 
 func ad_day() -> String:
@@ -375,12 +442,17 @@ func ad_day() -> String:
 
 
 func ad_eligible(placement: String, scope: String) -> bool:
+	if placement in Operations.DAILY_ADS or placement == "weekly_bonus":
+		return scope == ad_day() and supports_reward(placement)
 	return not _read_only and scope.length() <= 64 and Wallet.ad_eligible(_data, placement, scope, ad_day())
 
 
 func claim_rewarded_ad(placement: String, scope: String) -> Dictionary:
 	if not ad_eligible(placement, scope):
 		return Wallet.failure("claimed", "Nagroda jest już odebrana lub wygasła.")
+	if placement in Operations.DAILY_ADS or placement == "weekly_bonus":
+		return _wallet_transaction(Operations.claim.bind(placement, Operations.day_number(scope),
+			vip_active(), Offers.ADS[placement]))
 	return _wallet_transaction(Wallet.claim_ad.bind(placement, scope, ad_day()))
 
 
@@ -400,9 +472,9 @@ func _unsaved_result() -> Dictionary:
 	return {"ok": false, "coins": 0, "materials": 0, "crates": 0, "crystals": 0}
 
 
-func _roll_crate(candidate: Dictionary) -> String:
+func _crate_weights(candidate: Dictionary) -> Array[float]:
 	# Rarity odds begin at 68/28/4, then evolve with wins.
-	var weights := [68.0, 28.0, 4.0, 0.0]
+	var weights: Array[float] = [68.0, 28.0, 4.0, 0.0]
 	if candidate.inventory.size() == STARTER_ITEMS.size():
 		weights = [0.0, 85.0, 15.0, 0.0]
 	elif candidate.wins >= 4:
@@ -415,7 +487,14 @@ func _roll_crate(candidate: Dictionary) -> String:
 	var total := 0.0
 	for weight: float in weights:
 		total += weight
-	var roll := _rng.randf() * total
+	for index in weights.size():
+		weights[index] = weights[index] / total
+	return weights
+
+
+func _roll_crate(candidate: Dictionary) -> String:
+	var weights := _crate_weights(candidate)
+	var roll := _rng.randf()
 	var rarity := 2
 	for index in weights.size():
 		roll -= weights[index]
@@ -475,9 +554,11 @@ func _daily_state(profile: Dictionary, today: String) -> Dictionary:
 
 
 func _fresh() -> Dictionary:
+	var commerce := Wallet.empty_state()
+	commerce.operations = Operations.normalize({})
 	return {
 		"coins": 420, "crystals": 0, "materials": 90, "wins": 0, "crates": 1, "crate_streak": 0,
-		"commerce": Wallet.empty_state(), "campaign": {},
+		"commerce": commerce, "campaign": {},
 		"ship_id": "peregrine", "sector_id": "peryhelium", "inventory": STARTER_ITEMS.duplicate(),
 		"levels": {}, "equipped": {}, "totals": {"flights": 0, "kills": 0, "wins": 0},
 		"achievements": [], "daily": {}, "calendar_day": 0, "calendar_date": "", "last_day": "",
@@ -503,6 +584,10 @@ func _unlocked_ships(wins: int) -> Array[String]:
 
 
 func _commit(candidate: Dictionary) -> bool:
+	for currency in ["coins", "materials"]:
+		var owed := mini(int(candidate[currency]), int(candidate.commerce.supply_debt[currency]))
+		candidate[currency] -= owed
+		candidate.commerce.supply_debt[currency] -= owed
 	var next := _revision + 1
 	var target := _slot_path(next % 2)
 	var temporary := target + ".tmp"
@@ -619,11 +704,18 @@ func _restore_wallet(profile: Dictionary, source: Dictionary) -> void:
 	for key: Variant in receipts:
 		if key is String and key.length() <= 72 and receipts[key] is String:
 			var value: String = receipts[key]
-			if ((key.begins_with("test:") or key.begins_with("play:")) and Offers.OFFERS.has(value)) or value in ["revive", "flight"]:
+			if ((key.begins_with("test:") or key.begins_with("play:")) and Offers.OFFERS.has(value)) or value in ["revive", "flight"] 				or (key.begins_with("vipday:") and value == "vip_day") 				or (key.begins_with("refund:") and Offers.OFFERS.has(value)):
 				wallet.receipts[key] = value
 	wallet.bonus_day = _date(source.get("bonus_day"))
 	wallet.materials_day = _date(source.get("materials_day"))
 	wallet.ad_missions = _count(source.get("ad_missions", 0))
+	wallet.vip_until = _epoch(source.get("vip_until"))
+	wallet.paid_ads_removed = source.get("paid_ads_removed") == true
+	wallet.paid_vip_until = _epoch(source.get("paid_vip_until"))
+	wallet.operations = Operations.normalize(_dictionary(source.get("operations")))
+	var debt := _dictionary(source.get("supply_debt"))
+	for currency in ["coins", "materials"]:
+		wallet.supply_debt[currency] = _count(debt.get(currency))
 	var effect: Variant = source.get("effect")
 	if effect is String and Offers.EFFECTS.has(effect):
 		wallet.effect = effect
@@ -635,6 +727,12 @@ func _restore_wallet(profile: Dictionary, source: Dictionary) -> void:
 			"boss_bonus": flight.get("boss_bonus", false) == true}
 		for currency in Wallet.VALUES:
 			wallet.flight[currency] = _count(flight.get(currency))
+
+
+func _epoch(value: Variant) -> int:
+	if (value is int or value is float) and is_finite(float(value)):
+		return int(clampf(float(value), 0.0, 4102444800.0))
+	return 0
 
 
 func _date(value: Variant) -> String:

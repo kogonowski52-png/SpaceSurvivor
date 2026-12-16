@@ -9,6 +9,7 @@ signal upgrade_selected(id: String)
 signal hangar_requested
 signal hangar_action(action: String, value: String)
 signal settings_requested
+signal store_destination_requested(tab: String)
 signal store_requested
 signal store_action(action: String, value: String)
 signal store_offer_viewed(id: String)
@@ -36,6 +37,7 @@ var _detail := FontVariation.new()
 var _menu: Control
 var _hangar: Hangar
 var _store: Store
+var initial_store_tab := "featured"
 var ad_label := "REKLAMA TESTOWA"
 var ads_simulated := true
 var _hud: Control
@@ -207,6 +209,7 @@ func show_store(data: Dictionary) -> void:
 		_drop(_menu)
 		_menu = null
 		_store = Store.new()
+		_store.current_tab = initial_store_tab
 		_store.name = "PremiumStore"
 		_store.action_requested.connect(store_action.emit)
 		_store.offer_viewed.connect(store_offer_viewed.emit)

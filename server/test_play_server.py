@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timezone
 import json
 import sqlite3
 import tempfile
@@ -59,6 +60,7 @@ class PurchaseWalletTest(unittest.TestCase):
         self.google.data = {
             "obfuscatedExternalAccountId": self.ledger.account_id("pilot"),
             "purchaseStateContext": {"purchaseState": "PURCHASED"},
+            "purchaseCompletionTime": datetime.now(timezone.utc).isoformat(),
             "productLineItem": [{
                 "productId": sku,
                 "productOfferDetails": {"quantity": 1, "refundableQuantity": 1,
@@ -252,6 +254,37 @@ class PurchaseWalletTest(unittest.TestCase):
                 after = self.ledger.wallet("pilot", A)
                 self.assertEqual(after["wallet"]["crystals"], 0)
                 self.assertEqual(after["wallet"]["offers"], [])
+
+    def test_vip_extension_daily_account_scope_and_refund(self):
+        sku = "gs_galaxy_vip_30d_v1"
+        self.purchase(sku)
+        opened = Ledger(self.path, self.google, self.key, True, license_checkout=True, draft_checkout=True)
+        first = opened.verify("pilot", A, sku, TOKEN)["wallet"]["vip_expires"]
+        self.assertGreater(first, 0)
+        second_token = TOKEN + "-renewal"
+        second = opened.verify("pilot", B, sku, second_token)["wallet"]["vip_expires"]
+        self.assertEqual(second - first, 30 * 86400)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            claims = list(pool.map(lambda device: opened.claim_vip("pilot", device), (A, B)))
+        self.assertCountEqual([row["claimed"] for row in claims], [True, False])
+        self.assertEqual(opened.wallet("pilot", A)["wallet"]["crystals"], 5)
+        self.assertEqual(sum(len(row["vip_deliveries"]) for row in claims), 1)
+        opened.record_void(second_token)
+        self.assertEqual(opened.wallet("pilot", B)["wallet"]["vip_expires"], first)
+        opened.record_void(TOKEN)
+        with self.assertRaisesRegex(Rejected, "vip_expired"):
+            opened.claim_vip("pilot", A)
+
+    def test_new_refund_flags_only_the_original_installation(self):
+        sku = "gs_credits_small_v1"
+        self.purchase(sku)
+        opened = Ledger(self.path, self.google, self.key, True, license_checkout=True, draft_checkout=True)
+        opened.verify("pilot", A, sku, TOKEN)
+        opened.record_void(TOKEN)
+        self.assertEqual(opened.wallet("pilot", A)["local_deliveries"], [])
+        self.assertEqual(opened.wallet("pilot", B)["voided_supplies"], [])
+        self.assertEqual(opened.wallet("pilot", A)["voided_supplies"],
+                         [{"id": hashlib.sha256(TOKEN.encode()).hexdigest(), "sku": sku}])
 
     def test_drafts_require_test_opt_in_and_hangar_delivery_stays_device_scoped(self):
         sku = "gs_hangar_supply_v1"

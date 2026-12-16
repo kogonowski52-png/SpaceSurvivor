@@ -22,18 +22,45 @@ if [[ ! -f "$marker" || "$(cat "$marker")" != "$version" ]]; then
 fi
 
 python3 - "$build" <<'PY'
+import json
+import os
 import re
 import sys
 from pathlib import Path
 
 build = Path(sys.argv[1])
+firebase = os.getenv("GALAXY_FIREBASE_CONFIG")
+generated_config = build / "google-services.json"
+generated_marker = build / ".galaxy-firebase-generated"
+if generated_config.exists() and not generated_marker.is_file():
+    raise SystemExit("Move the existing google-services.json outside android/build and set GALAXY_FIREBASE_CONFIG.")
+if firebase:
+    config = Path(firebase).read_bytes()
+    clients = json.loads(config).get("client", [])
+    if not any(item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+               == "com.galaxystrike.spacesurvivor" for item in clients):
+        raise SystemExit("Firebase config must contain an Android client for com.galaxystrike.spacesurvivor.")
+    generated_marker.touch()
+    generated_config.write_bytes(config)
+elif generated_marker.is_file():
+    generated_config.unlink(missing_ok=True)
+    generated_marker.unlink()
 gradle = build / "build.gradle"
 application = build / "src/main/AndroidManifest.xml"
 wrapper = build / "gradle/wrapper/gradle-wrapper.properties"
 hook = "apply from: '../bridge/galaxy.gradle'"
 source = gradle.read_text()
+firebase_plugins = (
+    "    id 'com.google.gms.google-services' version '4.4.4' apply false\n"
+    "    id 'com.google.firebase.crashlytics' version '3.0.6' apply false\n"
+)
+if "id 'com.google.gms.google-services'" not in source:
+    source, count = re.subn(r"^plugins \{\n", lambda match: match[0] + firebase_plugins, source, count=1, flags=re.MULTILINE)
+    if count != 1:
+        raise SystemExit("The Android template is missing its Gradle plugins block.")
 if hook not in source:
-    gradle.write_text(source.rstrip() + "\n\n" + hook + "\n")
+    source = source.rstrip() + "\n\n" + hook + "\n"
+gradle.write_text(source)
 
 manifest = application.read_text()
 permission_start = '<!-- Galaxy Strike test SDK permissions -->'
@@ -76,6 +103,27 @@ entries = """
             android:value="${galaxyRewardedBoss}" />
         <meta-data android:name="com.galaxystrike.rewarded_materials"
             android:value="${galaxyRewardedMaterials}" />
+        <meta-data android:name="com.galaxystrike.rewarded_crystals"
+            android:value="${galaxyRewardedCrystals}" />
+        <meta-data android:name="com.galaxystrike.rewarded_crate"
+            android:value="${galaxyRewardedCrate}" />
+        <meta-data android:name="com.galaxystrike.rewarded_wheel"
+            android:value="${galaxyRewardedWheel}" />
+        <meta-data android:name="com.galaxystrike.rewarded_challenge"
+            android:value="${galaxyRewardedChallenge}" />
+        <meta-data android:name="com.galaxystrike.rewarded_daily_double"
+            android:value="${galaxyRewardedDailyDouble}" />
+        <meta-data android:name="com.galaxystrike.rewarded_weekly_bonus"
+            android:value="${galaxyRewardedWeeklyBonus}" />
+        <meta-data android:name="com.galaxystrike.ad_policy"
+            android:value="${galaxyAdPolicy}" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_analytics_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="com.galaxystrike.interstitial"
             android:value="${galaxyInterstitial}" />
         <meta-data android:name="com.galaxystrike.purchase_server"

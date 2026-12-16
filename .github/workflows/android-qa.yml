@@ -1,0 +1,94 @@
+name: Android QA
+
+on:
+  pull_request:
+    paths:
+      - '**.gd'
+      - '**.tscn'
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - 'android/**'
+      - 'assets/**'
+      - 'tools/*android*.sh'
+      - 'tools/verify_admob_manifest.py'
+      - '.github/workflows/android.yml'
+      - '.github/workflows/android-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-36 build-tools;36.1.0 platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install checked Godot tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          binary=Godot_v4.7.2-stable_linux.x86_64
+          templates=Godot_v4.7.2-stable_export_templates.tpz
+          release=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fsSL --retry 2 "$release/$binary.zip" -o "$binary.zip"
+          curl -fsSL --retry 2 "$release/$templates" -o "$templates"
+          curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o bundletool.jar
+          printf '%s  %s\n' \
+            9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65 "$binary.zip" \
+            ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079 "$templates" | sha512sum -c
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 bundletool.jar | sha256sum -c
+          unzip -q "$binary.zip"
+          data_dir="$RUNNER_TEMP/godot-data"
+          template_dir="$data_dir/godot/export_templates/4.7.2.stable"
+          mkdir -p "$template_dir"
+          unzip -jq "$templates" 'templates/android*' -d "$template_dir"
+          {
+            printf 'GODOT_BIN=%s/%s\n' "$RUNNER_TEMP" "$binary"
+            printf 'XDG_DATA_HOME=%s\n' "$data_dir"
+            printf 'BUNDLETOOL_JAR=%s/bundletool.jar\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+      - name: Check release AdMob wiring with fixture identifiers
+        shell: bash
+        env:
+          GALAXY_PRIVACY_POLICY_URL: https://example.invalid/privacy
+          GALAXY_ADMOB_REWARDED_CRYSTALS: ca-app-pub-5988667220268461/9000000001
+          GALAXY_ADMOB_REWARDED_CRATE: ca-app-pub-5988667220268461/9000000002
+          GALAXY_ADMOB_REWARDED_WHEEL: ca-app-pub-5988667220268461/9000000003
+          GALAXY_ADMOB_REWARDED_CHALLENGE: ca-app-pub-5988667220268461/9000000004
+          GALAXY_ADMOB_REWARDED_DAILY_DOUBLE: ca-app-pub-5988667220268461/9000000005
+          GALAXY_ADMOB_REWARDED_WEEKLY_BONUS: ca-app-pub-5988667220268461/9000000006
+        run: bash tools/verify_android_admob.sh
+      - name: Build and verify test exports
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)"
+          apk="build/android/GalaxyStrike-$version-debug.apk"
+          bundle="build/android/GalaxyStrike-$version-qa-unsigned.aab"
+          bash tools/build_android_rc.sh debug "$apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.1.0/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/debug-manifest.txt"
+          grep -Fq 'ca-app-pub-3940256099942544~3347511713' "$RUNNER_TEMP/debug-manifest.txt"
+          if grep -Fq 'ca-app-pub-5988667220268461' "$RUNNER_TEMP/debug-manifest.txt"; then exit 1; fi
+          bash tools/build_android_rc.sh qa-bundle "$bundle"
+          java -jar "$BUNDLETOOL_JAR" dump config --bundle="$bundle" > "$RUNNER_TEMP/bundle-config.json"
+          grep -Fq PAGE_ALIGNMENT_16K "$RUNNER_TEMP/bundle-config.json"
+          sha256sum "$apk" "$bundle" > build/android/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GalaxyStrike-Android-QA
+          path: |
+            build/android/*-debug.apk
+            build/android/*-qa-unsigned.aab
+            build/android/SHA256SUMS
+          if-no-files-found: error

@@ -123,6 +123,20 @@ func refresh_balance() -> void:
 	_finish(synced.state, synced.message if not synced.ok else "Saldo konta odświeżone.")
 
 
+func claim_vip_daily() -> void:
+	if busy() or not adapter.online_ready():
+		return
+	_busy = true
+	status_changed.emit("loading", "Odbieranie nagrody VIP…")
+	var response := await adapter.claim_vip_daily()
+	if not response.get("ok", false):
+		_finish("error", "Nagroda VIP jest niedostępna. Sprawdź połączenie i ważność VIP.")
+		return
+	var settled := await _apply_account(response)
+	_finish(settled.state, "Odebrano nagrodę VIP." if settled.ok and response.get("claimed", false) else
+		("Dzisiejsza nagroda VIP została już przyznana." if settled.ok else settled.message))
+
+
 func spend_paid(id: String) -> void:
 	if _busy:
 		return
@@ -311,20 +325,47 @@ func _apply_account(response: Dictionary) -> Dictionary:
 			if not offer.is_empty() and offer.get("currency", "crystals") == "crystals":
 				ids.append(id)
 	_account = {"known": true, "online": true, "crystals": int(wallet.crystals), "debt": int(wallet.debt),
-		"revision": int(wallet.revision), "offers": ids}
+		"revision": int(wallet.revision), "offers": ids, "vip_daily_available": response.get("vip_daily_available") == true}
+	var server_time := int(response.get("server_time", 0))
+	var vip_expiry := int(wallet.get("vip_expires", 0))
 	_profile.set_account_offers(ids)
+	if server_time > 0 and vip_expiry >= 0:
+		_profile.sync_paid_perks("remove_ads" in ids, server_time, vip_expiry)
 	account_changed.emit()
 	var bonuses: Variant = response.get("credits_deliveries", [])
 	if bonuses is Array:
 		for delivery: Variant in bonuses:
-			if delivery is String and _profile.redeem_starter_credits(delivery).ok:
-				await adapter.mark_received(delivery)
+			if delivery is String:
+				var delivered := _profile.redeem_starter_credits(delivery)
+				if delivered.state == "save":
+					return delivered
+				if delivered.ok:
+					await adapter.mark_received(delivery)
 	var deliveries: Variant = response.get("local_deliveries", [])
 	if deliveries is Array:
 		for delivery: Variant in deliveries:
-			if delivery is Dictionary and delivery.get("sku") == "gs_hangar_supply_v1" and delivery.get("id") is String:
-				if _profile.redeem_hangar_supply(delivery.id).ok:
+			if delivery is Dictionary and delivery.get("sku") is String and delivery.get("id") is String:
+				var offer := Offers.from_sku(delivery.sku)
+				var delivered := _profile.redeem_paid_supply(offer, delivery.id)
+				if delivered.state == "save":
+					return delivered
+				if delivered.ok:
 					await adapter.mark_received(delivery.id)
+	var vip_deliveries: Variant = response.get("vip_deliveries", [])
+	if vip_deliveries is Array:
+		for delivery: Variant in vip_deliveries:
+			if delivery is String:
+				var delivered := _profile.redeem_paid_vip_day(delivery)
+				if not delivered.ok:
+					return delivered
+				await adapter.mark_received(delivery)
+	var refunds: Variant = response.get("voided_supplies", [])
+	if refunds is Array:
+		for refund: Variant in refunds:
+			if refund is Dictionary and refund.get("sku") is String and refund.get("id") is String:
+				var reversed := _profile.reverse_paid_supply(Offers.from_sku(refund.sku), refund.id)
+				if not reversed.ok:
+					return reversed
 	return {"ok": true, "state": "success", "message": "Saldo konta odświeżone."}
 
 

@@ -60,6 +60,56 @@ public final class GalaxyCommercePlugin extends GodotPlugin {
     }
 
     @UsedByGodot
+    public String adPolicy() {
+        Activity activity = getActivity();
+        return activity == null ? "" : metadata(activity, "com.galaxystrike.ad_policy");
+    }
+
+    @UsedByGodot
+    public void preloadRewarded(String placement) {
+        Activity activity = getActivity();
+        if (activity != null) activity.runOnUiThread(() -> {
+            if (ads != null) ads.warmRewarded(placement);
+        });
+    }
+
+    @UsedByGodot
+    public boolean telemetryAvailable() {
+        Activity activity = getActivity();
+        return activity != null && GalaxyTelemetry.available(activity);
+    }
+
+    @UsedByGodot
+    public boolean analyticsConsent() {
+        Activity activity = getActivity();
+        return activity != null && GalaxyTelemetry.analyticsEnabled(activity);
+    }
+
+    @UsedByGodot
+    public boolean crashReportsConsent() {
+        Activity activity = getActivity();
+        return activity != null && GalaxyTelemetry.crashReportsEnabled(activity);
+    }
+
+    @UsedByGodot
+    public void setTelemetryConsent(boolean analytics, boolean crashes) {
+        Activity activity = getActivity();
+        if (activity != null) activity.runOnUiThread(() -> GalaxyTelemetry.setConsent(activity, analytics, crashes));
+    }
+
+    @UsedByGodot
+    public boolean recordTestCrashReport() {
+        Activity activity = getActivity();
+        return activity != null && debuggable(activity) && GalaxyTelemetry.recordTestReport(activity);
+    }
+
+    @UsedByGodot
+    public void telemetryEvent(String name, String parameters) {
+        Activity activity = getActivity();
+        if (activity != null) GalaxyTelemetry.log(activity, name, parameters);
+    }
+
+    @UsedByGodot
     public void showRewarded(String requestId, String placement) {
         Activity activity = getActivity();
         if (activity == null) {

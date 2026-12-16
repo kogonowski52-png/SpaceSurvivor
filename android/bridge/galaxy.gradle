@@ -1,4 +1,21 @@
 // Applied to the Godot 4.7.2 Android export template by tools/prepare_android.sh.
+if (System.getenv('GALAXY_FIREBASE_CONFIG')) {
+    apply plugin: 'com.google.gms.google-services'
+    apply plugin: 'com.google.firebase.crashlytics'
+}
+
+def extraRewards = [
+    galaxyRewardedCrystals: 'CRYSTALS', galaxyRewardedCrate: 'CRATE', galaxyRewardedWheel: 'WHEEL',
+    galaxyRewardedChallenge: 'CHALLENGE', galaxyRewardedDailyDouble: 'DAILY_DOUBLE', galaxyRewardedWeeklyBonus: 'WEEKLY_BONUS',
+]
+def configuredRewards = extraRewards.collectEntries { key, suffix ->
+    [key, System.getenv("GALAXY_ADMOB_REWARDED_$suffix") ?: '']
+}
+def cadence = System.getenv('GALAXY_INTERSTITIAL_MISSIONS') ?: '2'
+def cooldown = System.getenv('GALAXY_INTERSTITIAL_COOLDOWN') ?: '180'
+if (!(cadence in ['2', '3']) || !(cooldown in ['120', '180'])) {
+    throw new GradleException('Choose 2 or 3 missions and 120 or 180 seconds between automatic ads')
+}
 def sampleApp = 'ca-app-pub-3940256099942544~3347511713'
 def sampleRewarded = 'ca-app-pub-3940256099942544/5224354917'
 def sampleInterstitial = 'ca-app-pub-3940256099942544/1033173712'
@@ -43,6 +60,7 @@ android {
     sourceSets.main.java.srcDir(rootProject.file('../bridge/src'))
     defaultConfig {
         manifestPlaceholders.putAll([
+            galaxyAdPolicy: cadence + ':' + cooldown,
             galaxyAdmobAppId: sampleApp,
             galaxyInterstitial: sampleInterstitial,
             galaxyRewardedBonus: sampleRewarded,
@@ -57,7 +75,7 @@ android {
             galaxyPrivacyPolicy: privacyPolicy,
             galaxyUmpTestDevice: '',
             galaxyUmpGeography: '',
-        ])
+        ] + extraRewards.collectEntries { key, suffix -> [key, sampleRewarded] })
     }
     buildTypes {
         debug {
@@ -71,7 +89,7 @@ android {
         }
         release {
             if (adMode == 'live') {
-                manifestPlaceholders.putAll(liveAds + [galaxyLicenseCheckout: 'disabled', galaxyDraftCatalog: 'disabled'])
+                manifestPlaceholders.putAll(liveAds + configuredRewards + [galaxyLicenseCheckout: 'disabled', galaxyDraftCatalog: 'disabled'])
             }
         }
     }
@@ -98,6 +116,16 @@ def validateGalaxyRelease = tasks.register('validateGalaxyRelease') {
                     || liveAds.galaxyInterstitial in [liveAds.galaxyRewardedMaterials, liveAds.galaxyRewardedBoss]) {
                 throw new GradleException('Configure distinct primary ad units for the production AdMob publisher')
             }
+            def missing = extraRewards.findAll { key, suffix -> configuredRewards[key].isEmpty() }.values()
+            if (!missing.isEmpty()) {
+                throw new GradleException('Missing production rewarded variables: ' +
+                    missing.collect { "GALAXY_ADMOB_REWARDED_$it" }.join(', '))
+            }
+            def extraUnits = configuredRewards.values()
+            if (!extraUnits.every { it ==~ /ca-app-pub-[0-9]+\/[0-9]+/ && it.startsWith(publisher + '/') && !(it in units) }
+                    || extraUnits.toSet().size() != extraUnits.size()) {
+                throw new GradleException('Use a distinct rewarded ad unit for each new placement')
+            }
         }
     }
 }
@@ -109,4 +137,7 @@ dependencies {
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     implementation 'com.android.billingclient:billing:9.1.0'
+    implementation platform('com.google.firebase:firebase-bom:34.10.0')
+    implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.google.firebase:firebase-crashlytics-ndk'
 }

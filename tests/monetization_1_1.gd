@@ -219,6 +219,7 @@ func _test_interstitials() -> void:
 	_open_game()
 	var cooldown_file := _save + "-fullscreen.cfg"
 	game.ads.cooldown_path = cooldown_file
+	game.ads.interstitial_every = 3
 	game.test_ads.interstitial_enabled = true
 	game.test_ads.interstitial_scenario = "dismissed"
 	var audio_changes: Array[bool] = []

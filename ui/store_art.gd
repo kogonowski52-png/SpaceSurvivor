@@ -10,6 +10,10 @@ const CRYSTAL_ART := [
 	preload("res://assets/art/crystals/rdzen.webp"),
 ]
 const ILLUSTRATIONS := {
+	"rookie": preload("res://assets/art/store/rookie.webp"),
+	"credits": preload("res://assets/art/store/credits.webp"),
+	"materials": preload("res://assets/art/store/materials.webp"),
+	"fleet": preload("res://assets/art/store/fleet.webp"),
 	"arsenal": preload("res://assets/art/store/arsenal.webp"),
 	"supply": preload("res://assets/art/store/supply.webp"),
 	"prism": preload("res://assets/art/store/prism.webp"),

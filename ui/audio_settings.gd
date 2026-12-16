@@ -6,6 +6,7 @@ signal effects_sample_requested
 signal confirmed(values: Vector3, graphics: Dictionary)
 signal cancelled
 signal privacy_requested
+signal test_crash_report_requested
 signal diagnostics_changed(enabled: bool)
 signal diagnostics_export_requested
 
@@ -22,6 +23,10 @@ var privacy_required := false
 var privacy_policy_url := ""
 var diagnostics_available := false
 var diagnostics_enabled := false
+var telemetry_available := false
+var test_crash_report_available := false
+var analytics_allowed := false
+var crashes_allowed := false
 var _diagnostics_button: Button
 var _values := Vector3.ZERO
 var _feedback: Label
@@ -74,6 +79,8 @@ func _ready() -> void:
 	var choices := {"audio": "DŹWIĘK", "graphics": "GRAFIKA"}
 	if diagnostics_available:
 		choices["diagnostics"] = "DIAGNOSTYKA"
+	if telemetry_available:
+		choices["privacy"] = "PRYWATNOŚĆ"
 	for id: String in choices:
 		var tab := _button(tabs, "SettingsTab_" + id, choices[id], false, _show_page.bind(id))
 		tab.toggle_mode = true
@@ -101,6 +108,8 @@ func _ready() -> void:
 	_graphics_page(_pages.graphics)
 	if diagnostics_available:
 		_diagnostics_page(_pages.diagnostics)
+	if telemetry_available:
+		_privacy_page(_pages.privacy)
 
 	_feedback = _label("", 17, Palette.TEXT, Body)
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -125,6 +134,31 @@ func _audio_page(page: VBoxContainer) -> void:
 	_privacy_button.visible = privacy_required
 	if privacy_policy_url.begins_with("https://"):
 		_button(page, "PrivacyPolicyButton", "POLITYKA PRYWATNOŚCI", false, _open_privacy_policy)
+
+
+func _privacy_page(page: VBoxContainer) -> void:
+	var info := _label("Zgody są dobrowolne. Zapisz ustawienia, aby zastosować wybór. Opcje reklam znajdują się w zakładce Dźwięk.", 18, Palette.MUTED, Body)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(info)
+	var analytics := CheckButton.new()
+	analytics.name = "AnalyticsConsent"
+	analytics.text = "Statystyki gry i zakupów"
+	analytics.button_pressed = analytics_allowed
+	analytics.toggled.connect(func(enabled: bool) -> void: analytics_allowed = enabled)
+	page.add_child(analytics)
+	var crashes := CheckButton.new()
+	crashes.name = "CrashReportsConsent"
+	crashes.text = "Raporty awarii"
+	crashes.button_pressed = crashes_allowed
+	crashes.toggled.connect(func(enabled: bool) -> void: crashes_allowed = enabled)
+	page.add_child(crashes)
+	if test_crash_report_available:
+		_button(page, "CrashlyticsTestReport", "WYŚLIJ TESTOWY RAPORT", false, test_crash_report_requested.emit)
+
+
+func show_test_crash_report(queued: bool) -> void:
+	_feedback.text = "Raport testowy dodany do kolejki. Uruchom grę ponownie i sprawdź Crashlytics." if queued else "Zapisz zgodę na raporty awarii i ponownie otwórz ustawienia."
+	_feedback.show()
 
 
 func _graphics_page(page: VBoxContainer) -> void:

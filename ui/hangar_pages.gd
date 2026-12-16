@@ -215,6 +215,10 @@ func _rewards(parent: VBoxContainer, data: Dictionary, profile: Dictionary, acti
 	if count == 0:
 		_copy(copy, "Skrzynie zdobywasz w misjach i kalendarzu lotów.", 17, Palette.MUTED)
 	if count > 0:
+		var odds: Array = data.get("crate_odds", [])
+		if odds.size() == 4:
+			_copy(box, "Szanse klas · Common %.1f%% · Rare %.1f%% · Epic %.1f%% · Legendary %.1f%%" % [
+				odds[0] * 100.0, odds[1] * 100.0, odds[2] * 100.0, odds[3] * 100.0], 15, Palette.MUTED)
 		_button(box, "OpenCrate", "OTWÓRZ SKRZYNIĘ", action.bind("open_crate", ""), Palette.AMBER, 0, 16, true)
 	var loot_id := str(data.get("loot", ""))
 	if Catalog.ITEMS.has(loot_id):

@@ -28,3 +28,7 @@ func uses_sample_ads() -> bool:
 
 func show_privacy() -> void:
 	pass
+
+
+func preload_rewarded(_placement: String) -> void:
+	pass

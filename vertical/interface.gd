@@ -88,6 +88,14 @@ func show_menu(sortie: Dictionary = {}) -> void:
 		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		control.custom_minimum_size.y = 53
 		control.add_theme_font_size_override("font_size", 18)
+	var shop_links := _row(8)
+	bottom.add_child(shop_links)
+	var destinations := {"vip": "VIP ✓" if sortie.get("vip", false) else "VIP", "season": "KARNET", "packs": "STARTER", "free": "NAGRODY"}
+	for tab: String in destinations:
+		var link := _button(shop_links, "StoreShortcut_" + tab, destinations[tab], store_destination_requested.emit.bind(tab))
+		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		link.custom_minimum_size.y = 49
+		link.add_theme_font_size_override("font_size", 15)
 	_reveal(wordmark, 0.31)
 	_reveal(bottom, 0.38)
 
