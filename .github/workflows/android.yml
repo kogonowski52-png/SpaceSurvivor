@@ -9,7 +9,7 @@ on:
         default: false
       highest_play_version_code:
         description: Highest versionCode verified across every Play track, required for Play signing
-        type: number
+        type: string
         required: false
 
 permissions:
@@ -97,7 +97,7 @@ jobs:
           version="$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)"
           code="$(sed -n 's/^version\/code=//p' export_presets.cfg | sort -u)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[0-9]+$ ]]
-          (( code >= 16 && code > HIGHEST_PLAY_CODE ))
+          (( 10#$code >= 16 && 10#$code > 10#$HIGHEST_PLAY_CODE ))
           printf 'RELEASE_VERSION=%s\nRELEASE_CODE=%s\n' "$version" "$code" >> "$GITHUB_ENV"
       - name: Build and verify debug APK with Google test ads
         if: ${{ !inputs.firebase_qa_only }}
