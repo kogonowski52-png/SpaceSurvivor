@@ -7,7 +7,7 @@ cd "$project"
 bash tools/prepare_android.sh
 (
     cd android/build
-    GALAXY_ADMOB_MODE=live ./gradlew --console=plain -Pexport_package_name=com.galaxystrike.spacesurvivor \
+    GALAXY_ADMOB_MODE=live bash "$project/tools/retry_maven_central.sh" ./gradlew --console=plain -Pexport_package_name=com.galaxystrike.spacesurvivor \
         :validateGalaxyRelease :processStandardReleaseMainManifest
 )
 python3 tools/verify_admob_manifest.py \

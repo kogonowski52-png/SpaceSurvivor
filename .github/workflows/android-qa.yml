@@ -10,6 +10,7 @@ on:
       - 'android/**'
       - 'assets/**'
       - 'tools/*android*.sh'
+      - 'tools/retry_maven_central.sh'
       - 'tools/verify_admob_manifest.py'
       - '.github/workflows/android.yml'
       - '.github/workflows/android-qa.yml'
@@ -32,6 +33,19 @@ jobs:
         with:
           packages: platforms;android-36 build-tools;36.1.0 platform-tools
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Restore Gradle dependencies and wrapper
+        id: gradle-deps
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+            ~/.gradle/wrapper/dists
+          key: android-gradle-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('tools/prepare_android.sh', 'android/bridge/galaxy.gradle') }}
+          restore-keys: |
+            android-gradle-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-
       - name: Install checked Godot tools
         shell: bash
         run: |
@@ -92,3 +106,13 @@ jobs:
             build/android/*-qa-unsigned.aab
             build/android/SHA256SUMS
           if-no-files-found: error
+      - name: Save Gradle dependencies and wrapper
+        if: success() && github.ref == 'refs/heads/main' && steps.gradle-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          # Gradle dependency inputs and wrapper only. Build outputs and signing files stay on the runner.
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-deps.outputs.cache-primary-key }}
