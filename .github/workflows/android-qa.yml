@@ -10,6 +10,8 @@ on:
       - 'android/**'
       - 'assets/**'
       - 'tools/*android*.sh'
+      - 'tools/verify_admob_manifest.py'
+      - '.github/workflows/android.yml'
       - '.github/workflows/android-qa.yml'
   workflow_dispatch:
 
@@ -55,6 +57,17 @@ jobs:
             printf 'XDG_DATA_HOME=%s\n' "$data_dir"
             printf 'BUNDLETOOL_JAR=%s/bundletool.jar\n' "$RUNNER_TEMP"
           } >> "$GITHUB_ENV"
+      - name: Check release AdMob wiring with fixture identifiers
+        shell: bash
+        env:
+          GALAXY_PRIVACY_POLICY_URL: https://example.invalid/privacy
+          GALAXY_ADMOB_REWARDED_CRYSTALS: ca-app-pub-5988667220268461/9000000001
+          GALAXY_ADMOB_REWARDED_CRATE: ca-app-pub-5988667220268461/9000000002
+          GALAXY_ADMOB_REWARDED_WHEEL: ca-app-pub-5988667220268461/9000000003
+          GALAXY_ADMOB_REWARDED_CHALLENGE: ca-app-pub-5988667220268461/9000000004
+          GALAXY_ADMOB_REWARDED_DAILY_DOUBLE: ca-app-pub-5988667220268461/9000000005
+          GALAXY_ADMOB_REWARDED_WEEKLY_BONUS: ca-app-pub-5988667220268461/9000000006
+        run: bash tools/verify_android_admob.sh
       - name: Build and verify test exports
         shell: bash
         run: |

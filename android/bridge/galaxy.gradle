@@ -116,7 +116,12 @@ def validateGalaxyRelease = tasks.register('validateGalaxyRelease') {
                     || liveAds.galaxyInterstitial in [liveAds.galaxyRewardedMaterials, liveAds.galaxyRewardedBoss]) {
                 throw new GradleException('Configure distinct primary ad units for the production AdMob publisher')
             }
-            def extraUnits = configuredRewards.values().findAll { !it.isEmpty() }
+            def missing = extraRewards.findAll { key, suffix -> configuredRewards[key].isEmpty() }.values()
+            if (!missing.isEmpty()) {
+                throw new GradleException('Missing production rewarded variables: ' +
+                    missing.collect { "GALAXY_ADMOB_REWARDED_$it" }.join(', '))
+            }
+            def extraUnits = configuredRewards.values()
             if (!extraUnits.every { it ==~ /ca-app-pub-[0-9]+\/[0-9]+/ && it.startsWith(publisher + '/') && !(it in units) }
                     || extraUnits.toSet().size() != extraUnits.size()) {
                 throw new GradleException('Use a distinct rewarded ad unit for each new placement')

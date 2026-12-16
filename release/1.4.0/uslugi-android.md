@@ -2,7 +2,7 @@
 
 ## AdMob i UMP
 
-W AdMob otwórz aplikację Android powiązaną z `com.galaxystrike.spacesurvivor` i wybierz **Jednostki reklamowe → Dodaj jednostkę reklamową**. Wybierz typ **Z nagrodą** dla sześciu nowych pozycji i zapisz format `ca-app-pub-…/…` każdej jednostki. Dodaj je jako zmienne środowiska `google-play` w GitHub Actions lub eksportu lokalnego. Brak identyfikatora wyłącza dane umiejscowienie w wydaniu produkcyjnym. Na Androidzie QA wszystkie umiejscowienia używają oficjalnych jednostek testowych Google. UMP nadal obsługuje zgodę i jej zmianę w aplikacji.
+W AdMob otwórz aplikację Android powiązaną z `com.galaxystrike.spacesurvivor` i wybierz **Jednostki reklamowe → Dodaj jednostkę reklamową**. Wybierz typ **Z nagrodą** dla sześciu nowych pozycji i zapisz format `ca-app-pub-…/…` każdej jednostki. Dodaj je jako zmienne środowiska `google-play` w GitHub Actions lub eksportu lokalnego. Przed zbudowaniem wydania wymagane jest podanie wszystkich sześciu identyfikatorów. Preflight sprawdza ich format, zgodność z wydawcą i unikalność oraz porównuje zmienne z sześcioma polami manifestu. Na Androidzie QA wszystkie umiejscowienia używają oficjalnych jednostek testowych Google. UMP nadal obsługuje zgodę i jej zmianę w aplikacji.
 
 | Jednostka | Typ | Umiejscowienie i limit | Zmienna |
 | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ base64 < "/pełna/ścieżka/google-services.json" | tr -d '\r\n' |
   gh secret set FIREBASE_ANDROID_CONFIG_B64 --env google-play --repo kogonowski52-png/SpaceSurvivor
 ```
 
-Gdy aktualizacja workflow znajdzie się w `main`, w **Actions → Android Play update → Run workflow** włącz `firebase_qa_only`. Zadanie zbuduje APK z konfiguracją przekazaną przez sekret, sprawdzi podpis, zasoby Firebase, integrację Crashlytics i domyślne opt-in, a następnie usunie pliki tymczasowe. Ten tryb działa bez klucza przesyłania, bez podawania kodu Play i bez udostępniania skonfigurowanego APK jako publicznego artefaktu. Tryb podpisywania Play wymaga tego samego sekretu Firebase oraz potwierdzenia kodu i klucza przesyłania.
+Gdy aktualizacja workflow znajdzie się w `main`, uruchom **Actions → Android Play update → Run workflow** z domyślną opcją `firebase_qa_only`. Zadanie odczyta sześć zmiennych AdMob i porówna je z manifestem wydania. Następnie zbuduje APK z konfiguracją Firebase i testowymi jednostkami reklamowymi Google, sprawdzi podpis, zasoby, rejestrację Crashlytics i domyślne ustawienia zgód oraz usunie pliki tymczasowe. Ten tryb działa bez klucza przesyłania, bez podawania kodu Play i bez udostępniania skonfigurowanego APK jako publicznego artefaktu. Tryb podpisywania Play wymaga tego samego sekretu Firebase oraz potwierdzenia kodu i klucza przesyłania.
 
 ## Zakupy licencyjne i wydanie
 

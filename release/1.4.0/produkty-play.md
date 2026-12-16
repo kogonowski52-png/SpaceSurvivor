@@ -1,13 +1,13 @@
 # Katalog Google Play · Galaxy Strike 1.4.0
 
-W Play Console otwórz **Monetyzacja w Google Play → Produkty → Produkty jednorazowe** dla `com.galaxystrike.spacesurvivor`. Ceny PLN w tabeli są propozycją dla Polski. W grze cena i waluta pochodzą z aktywnej opcji zakupu `ProductDetails` dla konta kupującego. Dla każdej pozycji utwórz standardową opcję zakupu bez wynajmu, zamówienia przedpremierowego i wielokrotnej ilości. Jeżeli SKU już istnieje, użyj istniejącego produktu oraz zachowaj historię uprawnień. Produkty `Consume` są ponownie kupowalne po rozliczeniu na serwerze. VIP korzysta z zakupu jednorazowego i 30-dniowego uprawnienia serwerowego.
+W Play Console otwórz **Monetyzacja w Google Play → Produkty → Produkty jednorazowe** dla `com.galaxystrike.spacesurvivor`. Tabela zawiera wszystkie 24 produkty. Ceny PLN są propozycją dla Polski. [Arkusz CSV do pracy ręcznej](produkty-play.csv). W grze cena i waluta pochodzą z aktywnej opcji zakupu `ProductDetails` dla konta kupującego. Dla każdej pozycji utwórz standardową opcję zakupu bez wynajmu, zamówienia przedpremierowego i wielokrotnej ilości. Jeżeli SKU już istnieje, użyj istniejącego produktu oraz zachowaj historię uprawnień. Produkty `Consume` są ponownie kupowalne po rozliczeniu na serwerze. VIP korzysta z zakupu jednorazowego i 30-dniowego uprawnienia serwerowego.
 
 | SKU | Nazwa | Proponowana cena | Rozliczenie | Zawartość i opis |
 | --- | --- | ---: | --- | --- |
 | `gs_starter_v1` | Pakiet startowy | 6,99 zł | Acknowledge | 600 Credits, 120 Crystals i skórka Peregrine · Ion. |
 | `gs_rookie_v1` | Pakiet początkującego pilota | 9,99 zł | Acknowledge | 1000 Credits, 190 Crystals i 150 materiałów. |
 | `gs_remove_ads_v1` | Bez reklam automatycznych | 9,99 zł | Acknowledge | Wyłącza reklamy pełnoekranowe między lotami. Nagrody za dobrowolne reklamy pozostają dostępne. |
-| `gs_galaxy_vip_30d_v1` | Galaxy VIP | 14,99 zł | Consume | Bez reklam automatycznych. Złote poszycie i smuga VIP oraz codziennie 180 Credits, 5 Crystals i 30 materiałów. |
+| `gs_galaxy_vip_30d_v1` | Galaxy VIP | 14,99 zł | Consume | Dostęp na 30 dni. Bez reklam automatycznych. Złote poszycie i smuga VIP oraz codziennie 180 Credits, 5 Crystals i 30 materiałów. |
 | `gs_helion_pass_v1` | Przepustka Helion | 19,99 zł | Acknowledge | Bezterminowy dostęp do dodatkowych nagród za 1, 3 i 6 rozegranych lotów. |
 | `gs_season_premium_s1` | Karnet sezonowy Premium | 19,99 zł | Acknowledge | Odblokowuje tor Premium Operacji Helion z 30 poziomami nagród. |
 | `gs_crystals_100` | 100 Crystals | 4,99 zł | Consume | Dodaje 100 Crystals do portfela. |
