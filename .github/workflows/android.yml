@@ -50,7 +50,9 @@ jobs:
           packages: platforms;android-36 build-tools;36.1.0 platform-tools
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: true
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # The action also caches Gradle wrapper distributions. Project outputs stay on the runner.
+          gradle-home-cache-includes: caches/modules-2
       - name: Install ripgrep for release validation
         shell: bash
         run: |

@@ -93,7 +93,7 @@ bash tools/prepare_android.sh
     unset GODOT_ANDROID_KEYSTORE_RELEASE_PATH GODOT_ANDROID_KEYSTORE_RELEASE_USER
     unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD ANDROID_KEY_PASSWORD
     "$engine" --headless --path "$project" --editor --import
-    "$engine" --headless --path "$project" "$mode" "$preset" "$artifact"
+    bash tools/retry_maven_central.sh "$engine" --headless --path "$project" "$mode" "$preset" "$artifact"
 )
 test -s "$artifact"
 if [[ "$variant" == play || "$variant" == play-license ]]; then
