@@ -102,18 +102,34 @@ jobs:
           FIREBASE_ANDROID_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_CONFIG_B64 }}
         run: |
           set -euo pipefail
-          : "${FIREBASE_ANDROID_CONFIG_B64:?Add the Firebase configuration secret in the google-play environment}"
+          if [[ -z "$FIREBASE_ANDROID_CONFIG_B64" ]]; then
+            echo '::error title=Firebase configuration::FIREBASE_ANDROID_CONFIG_B64 is empty or unavailable in google-play.'
+            exit 1
+          fi
           umask 077
           qa_dir="$(mktemp -d "$RUNNER_TEMP/galaxy-firebase.XXXXXX")"
           trap 'rm -rf -- "$qa_dir"; rm -f -- android/build/google-services.json android/build/.galaxy-firebase-generated' EXIT
           export GALAXY_FIREBASE_CONFIG="$qa_dir/google-services.json"
-          printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > "$GALAXY_FIREBASE_CONFIG"
+          if ! printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | tr -d '[:space:]' | base64 --decode > "$GALAXY_FIREBASE_CONFIG"; then
+            echo '::error title=Firebase configuration::FIREBASE_ANDROID_CONFIG_B64 must contain the Base64-encoded google-services.json.'
+            exit 1
+          fi
           unset FIREBASE_ANDROID_CONFIG_B64
+          if ! python3 tools/verify_firebase_apk.py --check-config --config "$GALAXY_FIREBASE_CONFIG"; then
+            echo '::error title=Firebase configuration::The decoded JSON must contain a complete client for com.galaxystrike.spacesurvivor.'
+            exit 1
+          fi
           apk="$qa_dir/galaxy-firebase-qa.apk"
-          bash tools/build_android_rc.sh debug "$apk"
-          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"
-          python3 tools/verify_firebase_apk.py --aapt2 "$ANDROID_HOME/build-tools/36.1.0/aapt2" \
-            --config "$GALAXY_FIREBASE_CONFIG" --apk "$apk"
+          if ! bash tools/build_android_rc.sh debug "$apk"; then
+            echo '::error title=Firebase APK build::The debug APK export failed after validating the Firebase configuration.'
+            exit 1
+          fi
+          if ! "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk" || \
+            ! python3 tools/verify_firebase_apk.py --aapt2 "$ANDROID_HOME/build-tools/36.1.0/aapt2" \
+              --config "$GALAXY_FIREBASE_CONFIG" --apk "$apk"; then
+            echo '::error title=Firebase APK verification::The APK signature or compiled Firebase configuration could not be verified.'
+            exit 1
+          fi
       - name: Check release base and version
         if: ${{ !inputs.firebase_qa_only }}
         shell: bash
