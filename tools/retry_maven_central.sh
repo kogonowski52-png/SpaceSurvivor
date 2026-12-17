@@ -22,7 +22,13 @@ for (( attempt=1; attempt<=max_attempts; attempt++ )); do
     if (( statuses[1] != 0 )); then
         exit "${statuses[1]}"
     fi
-    if (( attempt == max_attempts )) || ! grep -Eiq "$transient" "$log"; then
+    if ! grep -Eiq "$transient" "$log"; then
+        exit "${statuses[0]}"
+    fi
+    if (( attempt == max_attempts )); then
+        if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+            printf '::error title=Maven Central::Transient HTTP errors persisted after %d attempts.\n' "$max_attempts"
+        fi
         exit "${statuses[0]}"
     fi
     printf 'Maven Central request failed temporarily (attempt %d/%d). Retrying in %ds.\n' \

@@ -4,6 +4,7 @@ set -euo pipefail
 project="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project"
 
+python3 tools/verify_admob_manifest.py --check-config
 bash tools/prepare_android.sh
 (
     cd android/build
